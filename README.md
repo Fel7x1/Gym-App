@@ -1,1 +1,29 @@
 # Gym-App
+
+Privater Trainings- und Ernährungstracker als installierbare Web-App (PWA) für iPhone und iPad.
+
+- **Alle Daten bleiben auf dem Gerät** (IndexedDB). Kein Server, kein Konto, keine Analyse-Tools.
+- Einzige Netzwerkanfragen: Barcode/Suche bei [Open Food Facts](https://world.openfoodfacts.org).
+- Offline nutzbar (Service Worker). Backup als JSON-Datei, z. B. in iCloud Drive.
+
+## Installieren (iPhone)
+1. Die App-Adresse in **Safari** öffnen.
+2. Unten auf **Teilen** (Quadrat mit Pfeil) tippen.
+3. **Zum Home-Bildschirm** wählen → **Hinzufügen**.
+
+## Aufbau (kein Build-Schritt)
+```
+index.html            Einstieg
+css/app.css           Design (Farben oben als Variablen)
+js/app.js             Routen & Start
+js/db.js              Lokale Datenbank, Backup/Import
+js/core/              Logik: Einstellungen, Ernährung, Training, Auswertungen
+js/data/              Lebensmittel-Grunddaten, Übungen, Wissenskarten
+js/views/             Bildschirme (heute, ernaehrung, training, fortschritt, mehr …)
+vendor/zxing.min.js   Barcode-Erkennung (Apache-2.0)
+sw.js                 Offline-Cache
+```
+
+## Änderungen veröffentlichen
+Nach jeder Änderung in `sw.js` die `VERSION` erhöhen (und neue Dateien in `ASSETS` eintragen),
+damit iPhone/iPad die neue Version laden. GitHub Pages veröffentlicht automatisch.

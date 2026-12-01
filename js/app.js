@@ -1,0 +1,75 @@
+// Einstiegspunkt: Datenbank öffnen, Routen registrieren, Service Worker.
+import { openDB, setting, setSetting, put, requestPersist } from './db.js';
+import { route, render } from './router.js';
+import { toast } from './ui.js';
+import { resumeTimer } from './timer.js';
+import { DEFAULT_TODOS, DEFAULT_APPTS } from './data/info.js';
+import { todayView } from './views/today.js';
+import { nutritionView } from './views/nutrition.js';
+import { trainingView, plansView, planEditView, exercisesView } from './views/training.js';
+import { progressView } from './views/progress.js';
+import { moreView, profileView, implementView, knowledgeView, backupView, analysisView, infoView } from './views/more.js';
+import { sleepPage, caffeinePage, supplementsPage } from './views/lifestyle.js';
+import { shoppingView } from './views/shopping.js';
+import { bloodView, measuresView } from './views/health.js';
+
+window.APP_VERSION = '1.0.0';
+
+route('heute', () => ({ title: 'Heute', node: todayView() }));
+route('ernaehrung', nutritionView);
+route('training', trainingView);
+route('training/plaene', plansView);
+route('training/plan/*', planEditView);
+route('training/uebungen', exercisesView);
+route('fortschritt', progressView);
+route('mehr', moreView);
+route('mehr/profil', profileView);
+route('mehr/schlaf', sleepPage);
+route('mehr/koffein', caffeinePage);
+route('mehr/supplements', supplementsPage);
+route('mehr/einkauf', shoppingView);
+route('mehr/blut', bloodView);
+route('mehr/masse', measuresView);
+route('mehr/umsetzung', implementView);
+route('mehr/wissen', knowledgeView);
+route('mehr/backup', backupView);
+route('mehr/analyse', analysisView);
+route('mehr/info', infoView);
+
+function seed() {
+  if (setting('seeded', false)) return;
+  DEFAULT_TODOS.forEach((title, i) => put('todos', { title, done: false, order: i }));
+  DEFAULT_APPTS.forEach((a) => put('appts', { ...a }));
+  setSetting('seeded', true);
+}
+
+async function main() {
+  try {
+    await openDB();
+  } catch (e) {
+    document.getElementById('view').textContent = 'Datenbank konnte nicht geöffnet werden: ' + e.message;
+    return;
+  }
+  seed();
+  render(false);
+  resumeTimer();
+  requestPersist().then((ok) => setSetting('persisted', ok));
+
+  // Neu zeichnen, wenn die App wieder in den Vordergrund kommt (z. B. neuer Tag)
+  let lastDay = new Date().toDateString();
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && new Date().toDateString() !== lastDay) { lastDay = new Date().toDateString(); render(); }
+  });
+
+  if ('serviceWorker' in navigator && location.protocol === 'https:') {
+    navigator.serviceWorker.register('sw.js').then((reg) => {
+      reg.addEventListener('updatefound', () => {
+        const nw = reg.installing;
+        nw?.addEventListener('statechange', () => {
+          if (nw.state === 'installed' && navigator.serviceWorker.controller) toast('Update geladen – App neu öffnen für die neue Version', 4000);
+        });
+      });
+    }).catch(() => {});
+  }
+}
+main();
