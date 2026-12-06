@@ -1,8 +1,8 @@
 // Lebensmittel hinzufügen, Mengen, eigene Lebensmittel, Rezepte, Favoriten, Mahlzeit-Detail.
-import { h, icon, sheet, toast, haptic, chips, confirmSheet, formSheet, empty, field } from '../ui.js';
+import { h, icon, sheet, toast, haptic, chips, confirmSheet, formSheet, empty, field, seg } from '../ui.js';
 import { all, get, put, del, setting } from '../db.js';
 import { fmt, fmtMax, num, norm, todayStr, addDays, nowTime, uid, sum } from '../util.js';
-import { allFoods, findFood, snapshot, kcalOf, entryNut, totals, mealEntries, recentFoods, recipeAsFood, TAGS, NUTRIENT_LABEL } from '../core/nutrition.js';
+import { allFoods, findFood, snapshot, kcalOf, entryNut, totals, mealEntries, recentFoods, recipeAsFood, TAGS, NUTRIENT_LABEL, loadBLS, blsFoods, isDrink, unitOf, DRINK_MEAL } from '../core/nutrition.js';
 import { meals, mealById, mealTarget, profile, latestWeight } from '../core/settings.js';
 import { offSearch, offProduct } from '../off.js';
 import { openScanner } from '../scanner.js';
@@ -13,8 +13,8 @@ import { render } from '../router.js';
 export function refreshAll() { render(); }
 
 /* ---------- Eintrag speichern ---------- */
-export function logFood(date, meal, food, g) {
-  put('log', { date, meal, food: snapshot(food), g: Math.round(g * 10) / 10, t: Date.now(), time: nowTime() });
+export function logFood(date, meal, food, g, time) {
+  put('log', { date, meal, food: snapshot(food), g: Math.round(g * 10) / 10, t: Date.now(), time: time || nowTime() });
   if (food.src === 'off' && !get('foods', food.id)) put('foods', { ...food }); // für offline merken
 }
 
@@ -23,22 +23,26 @@ export function logFood(date, meal, food, g) {
  * opts: {date, meal, onPick(food, g)} – ohne onPick wird direkt ins Tagebuch geloggt.
  */
 export function openFoodPicker(opts = {}) {
-  const st = { q: '', tab: 'recent', meal: opts.meal || meals()[0]?.id, online: null, loading: false, err: null };
+  const drinkMode = opts.meal === DRINK_MEAL;
+  const st = { q: '', tab: drinkMode ? 'drinks' : 'recent', meal: opts.meal || meals()[0]?.id, online: null, loading: false, err: null };
   const date = opts.date || todayStr();
-  const pick = (food, g) => {
+  const pick = (food, g, time) => {
     if (opts.onPick) opts.onPick(food, g);
-    else { logFood(date, st.meal, food, g); toast(`${food.name} hinzugefügt`); refreshAll(); }
+    else { logFood(date, st.meal, food, g, time); toast(`${food.name} hinzugefügt`); refreshAll(); }
   };
+  const amount = (f, g) => openAmount(f, { g, withTime: !opts.onPick && (isDrink(f) || f.per?.caf > 0), onAdd: (gg, time) => pick(f, gg, time) });
+  let blsWait = false;
+  const ensureBLS = () => { if (blsFoods().length || blsWait) return; blsWait = true; loadBLS().then(() => { blsWait = false; if (!s.closed && st.q) drawResults(); }).catch(() => { blsWait = false; }); };
   const searchInput = h('input', {
     type: 'search', placeholder: 'Suchen …', enterkeyhint: 'search',
-    oninput: (e) => { st.q = e.target.value; st.online = null; st.err = null; drawResults(); },
+    oninput: (e) => { st.q = e.target.value; st.online = null; st.err = null; ensureBLS(); drawResults(); },
     onkeydown: (e) => { if (e.key === 'Enter' && st.q.trim().length > 1) online(); },
   });
   const results = h('div');
-  const s = sheet(opts.title || 'Lebensmittel hinzufügen', () => {
+  const s = sheet(opts.title || (drinkMode ? 'Getränk hinzufügen' : 'Lebensmittel hinzufügen'), () => {
     drawResults();
     return h('div', null,
-      !opts.onPick ? h('div', { class: 'mb' }, chips(meals().map((m) => ({ value: m.id, label: m.name })), st.meal, (v) => { st.meal = v; s.refresh(); })) : null,
+      !opts.onPick ? h('div', { class: 'mb' }, chips(drinkMode ? [{ value: DRINK_MEAL, label: '🥤 Getränke' }, ...meals().map((m) => ({ value: m.id, label: m.name }))] : [...meals().map((m) => ({ value: m.id, label: m.name })), { value: DRINK_MEAL, label: '🥤 Getränke' }], st.meal, (v) => { st.meal = v; s.refresh(); })) : null,
       h('div', { class: 'row mb' }, searchInput,
         h('button', { class: 'icon-btn acc', style: { width: '50px', height: '50px', borderRadius: '14px' }, 'aria-label': 'Barcode scannen', onclick: scan }, icon('scan'))),
       results);
@@ -50,33 +54,46 @@ export function openFoodPicker(opts = {}) {
     const q = norm(st.q.trim());
     const words = q.split(/\s+/).filter(Boolean);
     let list;
+    let bls = [];
+    const wantDrink = st.meal === DRINK_MEAL;
+    const rank = (a, b) => (wantDrink ? isDrink(b) - isDrink(a) : 0) || norm(a.name).indexOf(words[0]) - norm(b.name).indexOf(words[0]) || a.name.length - b.name.length;
     if (words.length) {
       const recipes = all('recipes').map(recipeAsFood);
       list = [...recipes, ...allFoods()].filter((f) => { const n = norm(f.name + ' ' + (f.brand || '')); return words.every((w) => n.includes(w)); })
-        .sort((a, b) => norm(a.name).indexOf(words[0]) - norm(b.name).indexOf(words[0]) || a.name.length - b.name.length).slice(0, 60);
+        .sort(rank).slice(0, 60);
+      bls = blsFoods().filter((f) => words.every((w) => f._n.includes(w))).sort(rank).slice(0, 40);
     }
     const tabs = [
-      { value: 'recent', label: 'Zuletzt' }, { value: 'fav', label: 'Favoriten' }, { value: 'recipes', label: 'Rezepte' },
+      { value: 'recent', label: 'Zuletzt' }, { value: 'drinks', label: 'Getränke' }, { value: 'fav', label: 'Favoriten' }, { value: 'recipes', label: 'Rezepte' },
       { value: 'own', label: 'Eigene' }, { value: 'all', label: 'Alle' },
     ];
     return h('div', null,
       words.length ? h('div', null,
-        list.length ? h('div', null, list.map((f) => foodRow(f, () => openAmount(f, { onAdd: (g) => pick(f, g) })))) : h('div', { class: 'small muted mb' }, 'Lokal nichts gefunden.'),
+        list.length ? h('div', null, list.map((f) => foodRow(f, () => amount(f)))) : (!bls.length ? h('div', { class: 'small muted mb' }, blsWait ? 'Lade Lebensmittel-Datenbank …' : 'Lokal nichts gefunden.') : null),
+        bls.length ? h('div', { class: 'mt-s' }, h('div', { class: 'section-t' }, 'Bundeslebensmittelschlüssel (BLS)'), bls.map((f) => foodRow(f, () => amount(f)))) : null,
         h('button', { class: 'btn block mt', onclick: online, disabled: st.loading }, icon('search'), st.loading ? 'Suche läuft …' : 'Online suchen (Open Food Facts)'),
         st.err ? h('div', { class: 'small red mt-s center' }, st.err) : null,
         st.online ? h('div', { class: 'mt' }, h('div', { class: 'section-t' }, 'Open Food Facts'),
-          st.online.length ? st.online.map((f) => foodRow(f, () => openAmount(f, { onAdd: (g) => pick(f, g) }))) : h('div', { class: 'small muted' }, 'Keine Treffer.')) : null)
+          st.online.length ? st.online.map((f) => foodRow(f, () => amount(f))) : h('div', { class: 'small muted' }, 'Keine Treffer bei Open Food Facts.')) : null)
         : h('div', null,
           h('div', { class: 'mb' }, chips(tabs, st.tab, (v) => { st.tab = v; drawResults(); })),
           tabContent()),
-      h('button', { class: 'btn ghost block mt', onclick: () => editCustomFood(null, (f) => openAmount(f, { onAdd: (g) => pick(f, g) })) }, icon('plus'), 'Eigenes Lebensmittel anlegen'));
+      h('button', { class: 'btn ghost block mt', onclick: () => editCustomFood(drinkMode || st.meal === DRINK_MEAL ? { unit: 'ml' } : null, (f) => amount(f)) }, icon('plus'), st.meal === DRINK_MEAL ? 'Eigenes Getränk anlegen' : 'Eigenes Lebensmittel anlegen'));
   }
 
   function tabContent() {
     if (st.tab === 'recent') {
       const r = recentFoods();
       if (!r.length) return empty('🥗', 'Noch nichts erfasst. Suche oben oder scanne einen Barcode.');
-      return h('div', null, r.map(({ food, g }) => foodRow(food, () => openAmount(food, { g, onAdd: (gg) => pick(food, gg) }), g)));
+      return h('div', null, r.map(({ food, g }) => foodRow(food, () => amount(food, g), g)));
+    }
+    if (st.tab === 'drinks') {
+      const seen = new Set();
+      const recent = recentFoods(60).filter(({ food }) => isDrink(food)).map(({ food }) => food);
+      const list = [...recent, ...all('foods').filter(isDrink), ...allFoods().filter(isDrink)].filter((f) => !seen.has(f.id) && seen.add(f.id));
+      return h('div', null,
+        h('div', { class: 'xs muted mb' }, 'Getränke werden in ml erfasst. Koffein wird automatisch gezählt, alkoholfreie Getränke zählen zum Wasser.'),
+        list.map((f) => foodRow(f, () => amount(f))));
     }
     if (st.tab === 'fav') {
       const t = all('templates');
@@ -92,14 +109,15 @@ export function openFoodPicker(opts = {}) {
     if (st.tab === 'recipes') {
       const rs = all('recipes');
       return h('div', null,
-        rs.length ? rs.map((r) => { const f = recipeAsFood(r); return foodRow(f, () => openAmount(f, { g: f.portions[0].g, onAdd: (g) => pick(f, g) })); }) : empty('🍲', 'Noch keine Rezepte.'),
+        rs.length ? rs.map((r) => { const f = recipeAsFood(r); return foodRow(f, () => amount(f, f.portions[0].g)); }) : empty('🍲', 'Noch keine Rezepte.'),
         h('button', { class: 'btn block mt', onclick: () => editRecipe(null, () => s.refresh()) }, icon('plus'), 'Rezept anlegen'));
     }
     if (st.tab === 'own') {
       const own = all('foods').sort((a, b) => a.name.localeCompare(b.name, 'de'));
-      return own.length ? h('div', null, own.map((f) => foodRow(f, () => openAmount(f, { onAdd: (g) => pick(f, g) })))) : empty('📝', 'Eigene und gescannte Lebensmittel erscheinen hier.');
+      return own.length ? h('div', null, own.map((f) => foodRow(f, () => amount(f)))) : empty('📝', 'Eigene und gescannte Lebensmittel erscheinen hier.');
     }
-    return h('div', null, allFoods().sort((a, b) => a.name.localeCompare(b.name, 'de')).map((f) => foodRow(f, () => openAmount(f, { onAdd: (g) => pick(f, g) }))));
+    return h('div', null, allFoods().sort((a, b) => a.name.localeCompare(b.name, 'de')).map((f) => foodRow(f, () => amount(f))),
+      h('div', { class: 'xs muted mt center' }, 'Über 7.000 weitere Lebensmittel aus dem Bundeslebensmittelschlüssel findest du über die Suche.'));
   }
 
   async function online() {
@@ -107,24 +125,24 @@ export function openFoodPicker(opts = {}) {
     if (q.length < 2) return;
     searchInput?.blur();
     st.loading = true; st.err = null; drawResults();
-    try { st.online = await offSearch(q); } catch { st.err = 'Keine Verbindung. Offline sind nur lokale Lebensmittel verfügbar.'; }
+    try { st.online = await offSearch(q); } catch (e) { st.err = e?.message || 'Suche fehlgeschlagen.'; }
     st.loading = false;
     if (!s.closed) drawResults();
   }
   function scan() {
     openScanner(async (code) => {
       const cached = all('foods').find((f) => f.barcode === code);
-      if (cached) return openAmount(cached, { onAdd: (g) => pick(cached, g) });
+      if (cached) return amount(cached);
       toast('Suche Produkt …');
       try {
         const f = await offProduct(code);
         if (!f) {
           toast('Produkt nicht gefunden – bitte selbst anlegen', 3000);
-          return editCustomFood({ barcode: code }, (nf) => openAmount(nf, { onAdd: (g) => pick(nf, g) }));
+          return editCustomFood({ barcode: code }, (nf) => amount(nf));
         }
-        openAmount(f, { onAdd: (g) => pick(f, g) });
-      } catch {
-        toast('Keine Verbindung zum Internet', 3000);
+        amount(f);
+      } catch (e) {
+        toast(e?.message || 'Produkt konnte nicht geladen werden', 3500);
       }
     });
   }
@@ -133,16 +151,20 @@ export function openFoodPicker(opts = {}) {
 
 function foodRow(f, onclick, g) {
   const p = f.per;
-  return h('button', { class: 'food-row', onclick },
+  const u = unitOf(f);
+  return h('button', { class: 'food-row' + (u === 'ml' ? ' drink-row' : ''), onclick },
     h('div', { class: 'grow' },
-      h('div', { class: 'n ellipsis' }, f.name, f.tags?.includes('processed') ? h('span', { class: 'badge y', style: { marginLeft: '6px' } }, 'verarbeitet') : null),
-      h('div', { class: 'm ellipsis' }, [f.brand, `${fmt(p.kcal)} kcal`, `E ${fmtMax(p.p)}`, `K ${fmtMax(p.c)}`, `F ${fmtMax(p.f)}`].filter(Boolean).join(' · ') + ' /100 g')),
-    g ? h('div', { class: 'k muted small' }, fmt(g) + ' g') : h('span', { class: 'chev' }, icon('plus')));
+      h('div', { class: 'n ellipsis' }, u === 'ml' ? '🥤 ' : '', f.name, f.tags?.includes('processed') ? h('span', { class: 'badge y', style: { marginLeft: '6px' } }, 'verarbeitet') : null),
+      h('div', { class: 'm ellipsis' }, [f.brand, `${fmt(p.kcal)} kcal`, `E ${fmtMax(p.p)}`, `K ${fmtMax(p.c)}`, `F ${fmtMax(p.f)}`, p.caf ? `☕ ${fmt(p.caf)} mg` : null].filter(Boolean).join(' · ') + ` /100 ${u}`)),
+    g ? h('div', { class: 'k muted small' }, fmt(g) + ' ' + u) : h('span', { class: 'chev' }, icon('plus')));
 }
+export { foodRow };
 
 /* ---------- Menge wählen ---------- */
-export function openAmount(food, { g, onAdd, title, addLabel = 'Hinzufügen', onDelete } = {}) {
-  const st = { g: g ?? (food.portions?.find((x) => /portion|stück|ei |filet|becher|glas|tasse|scoop|banane|apfel/i.test(x.n)) || food.portions?.[0])?.g ?? 100 };
+export function openAmount(food, { g, onAdd, title, addLabel = 'Hinzufügen', onDelete, withTime = false, time } = {}) {
+  const u = unitOf(food);
+  const st = { g: g ?? (food.portions?.find((x) => /portion|stück|ei |filet|becher|glas|tasse|scoop|banane|apfel|dose|flasche/i.test(x.n)) || food.portions?.[0])?.g ?? (u === 'ml' ? 250 : 100), time: time || nowTime() };
+  const quick = u === 'ml' ? [250, 330, 500] : [50, 100, 150, 200, 250];
   const s = sheet(title || food.name, () => {
     const n = entryNut({ food, g: st.g || 0 });
     return h('div', null,
@@ -150,13 +172,15 @@ export function openAmount(food, { g, onAdd, title, addLabel = 'Hinzufügen', on
       h('div', { class: 'grid4 mb' },
         [['kcal', n.kcal, ''], ['Eiweiß', n.p, 'g'], ['KH', n.c, 'g'], ['Fett', n.f, 'g']].map(([l, v, u]) =>
           h('div', { class: 'card tight center', style: { marginBottom: 0 } }, h('div', { class: 'mid' }, fmtMax(v, l === 'kcal' ? 0 : 1)), h('div', { class: 'xs muted' }, l + (u ? ` (${u})` : ''))))),
-      h('label', { class: 'field' }, h('span', null, 'Menge (g bzw. ml)'),
+      h('label', { class: 'field' }, h('span', null, u === 'ml' ? 'Menge (ml)' : 'Menge (g)'),
         h('input', { type: 'text', inputmode: 'decimal', value: st.g, oninput: (e) => { st.g = num(e.target.value) || 0; upd(); }, id: 'amt' })),
-      food.portions?.length ? h('div', { class: 'chips mb' }, food.portions.map((p) => h('button', { class: 'chip', onclick: () => { haptic(); st.g = p.g; s.refresh(); } }, `${p.n} (${fmt(p.g)} g)`))) : null,
-      h('div', { class: 'chips mb' }, [50, 100, 150, 200, 250].map((v) => h('button', { class: 'chip', onclick: () => { haptic(); st.g = v; s.refresh(); } }, v + ' g'))),
+      food.portions?.length ? h('div', { class: 'chips mb' }, food.portions.map((p) => h('button', { class: 'chip', onclick: () => { haptic(); st.g = p.g; s.refresh(); } }, `${p.n} (${fmt(p.g)} ${u})`))) : null,
+      h('div', { class: 'chips mb' }, quick.map((v) => h('button', { class: 'chip' + (u === 'ml' ? ' on' : ''), onclick: () => { haptic(); st.g = v; s.refresh(); } }, v + ' ' + u))),
+      withTime || time ? h('label', { class: 'field' }, h('span', null, 'Uhrzeit'), h('input', { type: 'time', value: st.time, oninput: (e) => (st.time = e.target.value) })) : null,
       h('div', { class: 'small muted mb', id: 'amt-extra' }, extraLine(n)),
-      h('button', { class: 'btn primary block', onclick: () => { if (!st.g) return; haptic('success'); s.close(); onAdd(st.g); } }, addLabel),
+      h('button', { class: 'btn primary block', onclick: () => { if (!st.g) return; haptic('success'); s.close(); onAdd(st.g, st.time); } }, addLabel),
       onDelete ? h('button', { class: 'btn danger block mt', onclick: () => { s.close(); onDelete(); } }, icon('trash'), 'Entfernen') : null,
+      food.src === 'bls' ? h('div', { class: 'xs dim center mt-s' }, 'Quelle: Bundeslebensmittelschlüssel 4.0 (Max Rubner-Institut), CC BY 4.0') : null,
       food.src === 'custom' || food.src === 'off' ? h('button', { class: 'btn ghost block mt-s', onclick: () => { s.close(); editCustomFood(food); } }, icon('edit'), 'Nährwerte bearbeiten') : null,
     );
   });
@@ -170,7 +194,7 @@ export function openAmount(food, { g, onAdd, title, addLabel = 'Hinzufügen', on
   return s;
 }
 function extraLine(n) {
-  return `Ballaststoffe ${fmtMax(n.fib)} g · Zucker ${fmtMax(n.sug)} g · Salz ${fmtMax(n.salt, 2)} g`;
+  return `Ballaststoffe ${fmtMax(n.fib)} g · Zucker ${fmtMax(n.sug)} g · Salz ${fmtMax(n.salt, 2)} g` + (n.caf ? ` · Koffein ${fmt(n.caf)} mg` : '');
 }
 
 /* ---------- Eigenes Lebensmittel ---------- */
@@ -185,21 +209,24 @@ const FORM_MORE = [
 const TAG_CHOICES = ['poultry', 'red', 'fish', 'eggs', 'legumes', 'fermented', 'probiotic', 'berries', 'nuts', 'processed', 'polyphenol', 'freesugar', 'animal', 'dairy'];
 
 export function editCustomFood(existing, after) {
-  const f = existing?.per ? structuredClone(existing) : { name: '', brand: '', per: {}, tags: [], plant: '', portions: [], barcode: existing?.barcode, src: 'custom' };
+  const f = existing?.per ? structuredClone(existing) : { name: '', brand: '', per: {}, tags: [], plant: '', portions: [], barcode: existing?.barcode, unit: existing?.unit, src: 'custom' };
   const st = { more: false, portionN: f.portions?.[0]?.n || '', portionG: f.portions?.[0]?.g || '' };
   const vals = { name: f.name, brand: f.brand || '', plant: f.plant || '' };
   for (const [k] of [...FORM_NUT, ...FORM_MORE]) vals[k] = f.per[k] ?? '';
+  vals.caf = f.per.caf ?? '';
   const s = sheet(existing?.id ? 'Lebensmittel bearbeiten' : 'Eigenes Lebensmittel', () => h('div', null,
     field({ key: 'name', label: 'Name' }, vals),
     field({ key: 'brand', label: 'Marke (optional)' }, vals),
-    h('div', { class: 'section-t' }, 'Nährwerte pro 100 g'),
-    h('div', { class: 'grid2' }, FORM_NUT.map(([k, l]) => field({ key: k, label: l, type: 'number' }, vals))),
+    h('div', { class: 'field' }, h('span', null, 'Art'), seg([{ value: 'g', label: 'Essen (g)' }, { value: 'ml', label: 'Getränk (ml)' }], f.unit === 'ml' ? 'ml' : 'g', (v) => { f.unit = v === 'ml' ? 'ml' : undefined; s.refresh(); })),
+    h('div', { class: 'section-t' }, `Nährwerte pro 100 ${f.unit === 'ml' ? 'ml' : 'g'}`),
+    h('div', { class: 'grid2' }, FORM_NUT.map(([k, l]) => field({ key: k, label: l, type: 'number' }, vals)),
+      field({ key: 'caf', label: 'Koffein (mg)', type: 'number', hint: 'Wird automatisch im Koffein-Tracker gezählt' }, vals)),
     st.more ? h('div', { class: 'grid2' }, FORM_MORE.map(([k, l]) => field({ key: k, label: l, type: 'number' }, vals)))
       : h('button', { class: 'plain-btn mb', onclick: () => { st.more = true; s.refresh(); } }, '+ Mikronährstoffe & Omega-3'),
     h('div', { class: 'section-t' }, 'Portion (optional)'),
     h('div', { class: 'grid2' },
       h('label', { class: 'field' }, h('span', null, 'Bezeichnung'), h('input', { value: st.portionN, placeholder: 'z. B. 1 Riegel', oninput: (e) => (st.portionN = e.target.value) })),
-      h('label', { class: 'field' }, h('span', null, 'Gramm'), h('input', { inputmode: 'decimal', value: st.portionG, oninput: (e) => (st.portionG = e.target.value) }))),
+      h('label', { class: 'field' }, h('span', null, f.unit === 'ml' ? 'Milliliter' : 'Gramm'), h('input', { inputmode: 'decimal', value: st.portionG, oninput: (e) => (st.portionG = e.target.value) }))),
     h('div', { class: 'section-t' }, 'Eigenschaften'),
     h('div', { class: 'chips', style: { flexWrap: 'wrap' } }, TAG_CHOICES.map((t) => h('button', {
       class: 'chip' + (f.tags.includes(t) ? ' on' : ''), onclick: () => { haptic(); f.tags = f.tags.includes(t) ? f.tags.filter((x) => x !== t) : [...f.tags, t]; s.refresh(); },
@@ -214,6 +241,8 @@ export function editCustomFood(existing, after) {
     f.name = vals.name.trim(); f.brand = vals.brand.trim() || null; f.plant = vals.plant.trim() || null;
     for (const [k] of [...FORM_NUT, ...FORM_MORE]) { const v = num(vals[k]); if (v != null) f.per[k] = v; else delete f.per[k]; }
     for (const k of NUTRIENT_KEYS) f.per[k] ??= 0;
+    const caf = num(vals.caf); if (caf) f.per.caf = caf; else delete f.per.caf;
+    if (!f.unit) delete f.unit;
     if (f.tags.includes('processed') && !f.tags.includes('sausage')) f.tags.push('sausage');
     f.portions = st.portionN && num(st.portionG) ? [{ n: st.portionN, g: num(st.portionG) }] : (existing?.src === 'off' ? f.portions : []);
     if (!f.src || f.src === 'base') f.src = 'custom';
@@ -275,12 +304,12 @@ export function openMealDetail(date, mealId) {
       h('div', { class: 'card mt' },
         h('div', { class: 'card-h' }, h('h3', null, 'Lebensmittel'), h('button', { class: 'plain-btn', onclick: () => openFoodPicker({ date, meal: mealId }) }, '+ Hinzufügen')),
         es.length ? es.map((e) => h('button', { class: 'food-row', onclick: () => openAmount(e.food, {
-          g: e.g, title: e.food.name, addLabel: 'Menge speichern',
-          onAdd: (g) => { put('log', { ...e, g }); refreshAll(); s.refresh(); },
+          g: e.g, title: e.food.name, addLabel: 'Speichern', time: e.time,
+          onAdd: (g, time) => { put('log', { ...e, g, time }); refreshAll(); s.refresh(); },
           onDelete: () => { del('log', e.id); toast('Entfernt'); refreshAll(); s.refresh(); },
         }) },
           h('div', { class: 'grow' }, h('div', { class: 'n' }, e.food.name, e.food.tags?.includes('processed') ? h('span', { class: 'badge y', style: { marginLeft: '6px' } }, 'verarbeitet') : null),
-            h('div', { class: 'm' }, `${fmt(e.g)} g · E ${fmtMax(entryNut(e).p)} g`)),
+            h('div', { class: 'm' }, `${e.time ? e.time + ' · ' : ''}${fmt(e.g)} ${unitOf(e.food)} · E ${fmtMax(entryNut(e).p)} g`)),
           h('div', { class: 'k' }, fmt(entryNut(e).kcal) + ' kcal'))) : h('div', { class: 'small muted' }, 'Noch nichts eingetragen.')),
       es.length ? h('div', null,
         h('div', { class: 'card' },

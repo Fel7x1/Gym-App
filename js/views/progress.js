@@ -1,17 +1,18 @@
 // Tab „Fortschritt“: Gewicht, Kraft, Kennzahlen, Wochenrückblick, Tipps.
-import { h, icon, chips, haptic, toast, empty, li } from '../ui.js';
+import { h, icon, chips, haptic, toast, empty, li, seg } from '../ui.js';
 import { all, get } from '../db.js';
-import { fmt, fmtMax, todayStr, lastNDates, relDay, avg } from '../util.js';
+import { fmt, fmtMax, todayStr, lastNDates, relDay, avg, fmtDate } from '../util.js';
 import { targets, saveTargets, lifestyle, stepsGoal, fiberTarget } from '../core/settings.js';
 import { dayTotals } from '../core/nutrition.js';
 import { workouts, exHistory, exById, weekStreak } from '../core/training.js';
-import { weightTrend, avg7, periodStats, tips, logStreak } from '../core/insights.js';
+import { weightTrend, avg7, periodStats, tips, logStreak, weekRange } from '../core/insights.js';
+import { waterTotal } from './lifestyle.js';
 import { lineChart } from '../charts.js';
 import { openWeight } from './lifestyle.js';
 import { kv, badge } from './common.js';
 import { render, go } from '../router.js';
 
-const st = { metric: 'kcal', ex: null, range: 30 };
+const st = { metric: 'kcal', ex: null, range: 30, week: 0 };
 const refresh = () => render();
 
 export function progressView() {
@@ -26,6 +27,7 @@ export function progressView() {
       strengthCard(),
       h('div', { class: 'section-t' }, 'Körper & Gesundheit'),
       h('div', { class: 'list' },
+        li({ emoji: '📸', title: 'Fortschrittsfotos', sub: 'Foto-Tag & Vergleich', onclick: () => go('mehr/fotos') }),
         li({ emoji: '📏', title: 'Körpermaße', onclick: () => go('mehr/masse') }),
         li({ emoji: '🩸', title: 'Blutwerte', onclick: () => go('mehr/blut') }))),
   };
@@ -65,25 +67,28 @@ function weightCard() {
 }
 
 function reviewCard() {
-  const s = periodStats(7);
+  const dates = weekRange(st.week);
+  const s = periodStats(dates);
+  const nd = dates.length;
   const t = targets();
   const l = lifestyle();
   const row = (label, val, target, unit, ok) => h('div', { class: 'kv' }, h('span', null, label),
     h('span', { class: 'v ' + (val == null ? 'muted' : ok ? 'acc' : 'yellow') }, val == null ? '–' : `${val}${unit}${target != null ? ' / ' + target + unit : ''}`));
   return h('div', { class: 'card' },
-    h('div', { class: 'card-h' }, h('h3', null, 'Wochenrückblick'), h('span', { class: 'xs muted' }, 'letzte 7 Tage')),
-    row('Tage erfasst', s.loggedDays, 7, '', s.loggedDays >= 6),
+    h('div', { class: 'card-h' }, h('h3', null, 'Wochenrückblick'), h('div', { style: { width: '170px' } }, seg([{ value: 0, label: 'Diese' }, { value: -1, label: 'Letzte' }], st.week, (v) => { st.week = v; refresh(); }))),
+    h('div', { class: 'xs muted mb' }, `${fmtDate(dates[0], { weekday: 'short', day: 'numeric', month: 'short' })} – ${fmtDate(dates[nd - 1], { weekday: 'short', day: 'numeric', month: 'short' })}${st.week === 0 && nd < 7 ? ` · ${nd} von 7 Tagen` : ''}`),
+    row('Tage erfasst', s.loggedDays, nd, '', s.loggedDays >= nd - 1),
     row('Ø Kalorien', s.kcal && fmt(s.kcal), fmt(t.kcal), '', s.kcal && Math.abs(s.kcal - t.kcal) <= t.kcal * 0.08),
     row('Ø Eiweiß', s.p && fmt(s.p), fmt(t.p), ' g', s.p >= t.p * 0.95),
     row('Ø Ballaststoffe', s.fib && fmt(s.fib), fmt(fiberTarget()), ' g', s.fib >= fiberTarget() * 0.9),
     row('Ø Wasser', s.water && fmtMax(s.water / 1000, 1), fmtMax(t.water / 1000, 1), ' l', s.water >= t.water * 0.9),
-    row('Trainings', s.workouts, null, '', s.workouts >= 2),
+    row('Trainings', s.workouts, null, '', s.workouts >= 2 || st.week === 0),
     row('Harte Sätze', s.sets, null, '', true),
-    row('Cardio-Einheiten', s.cardio, l.cardioPerWeek, '', s.cardio >= l.cardioPerWeek),
+    row('Cardio-Einheiten', s.cardio, l.cardioPerWeek, '', s.cardio >= l.cardioPerWeek || (st.week === 0 && nd < 7)),
     row('Ø Schlaf', s.sleep && fmtMax(s.sleep, 1), fmtMax(l.sleepGoal, 1), ' h', s.sleep >= l.sleepGoal - 0.25),
     row('Ø Schritte', s.steps && fmt(s.steps), fmt(stepsGoal()), '', s.steps >= stepsGoal() * 0.95),
-    row('Morgenlicht', s.light, 7, ' Tage', s.light >= 5),
-    s.suppDays != null ? row('Supplements komplett', s.suppDays, 7, ' Tage', s.suppDays >= 6) : null,
+    row('Morgenlicht', s.light, nd, ' Tage', s.light >= Math.round(nd * 0.7)),
+    s.suppDays != null ? row('Supplements komplett', s.suppDays, nd, ' Tage', s.suppDays >= nd - 1) : null,
     row('Koffein nach Cutoff', s.lateCaf, null, ' Tage', s.lateCaf === 0),
     s.energy ? row('Ø Energie / Stimmung / Stress', `${fmtMax(s.energy, 1)} / ${fmtMax(s.mood, 1)} / ${fmtMax(s.stress, 1)}`, null, '', true) : null);
 }
@@ -101,7 +106,7 @@ const METRICS = {
   fib: { label: 'Ballaststoffe', unit: 'g', get: (d) => nutr(d, 'fib'), target: () => fiberTarget(), dec: 0 },
   sleep: { label: 'Schlaf', unit: 'h', get: (d) => get('days', d)?.sleep?.h, target: () => lifestyle().sleepGoal, dec: 1 },
   steps: { label: 'Schritte', unit: '', get: (d) => get('days', d)?.steps, target: () => stepsGoal(), dec: 0 },
-  water: { label: 'Wasser', unit: 'l', get: (d) => (get('days', d)?.water || null) && get('days', d).water / 1000, target: () => targets().water / 1000, dec: 1 },
+  water: { label: 'Wasser', unit: 'l', get: (d) => (waterTotal(d) || null) && waterTotal(d) / 1000, target: () => targets().water / 1000, dec: 1 },
   energy: { label: 'Energie', unit: '/5', get: (d) => get('days', d)?.mood?.energy, dec: 0 },
   bf: { label: 'Körperfett', unit: '%', get: (d) => get('days', d)?.bf, dec: 1 },
 };

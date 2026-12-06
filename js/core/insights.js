@@ -4,7 +4,8 @@ import { todayStr, addDays, lastNDates, avg, slope, daysBetween, parseDate, sum 
 import { targets, profile, GOALS, lifestyle, stepsGoal, fiberTarget } from './settings.js';
 import { dayTotals, weekStats } from './nutrition.js';
 import { workouts, exHistory, isWork, exById } from './training.js';
-import { caffeineSummary } from '../views/lifestyle.js';
+import { caffeineSummary, waterTotal } from '../views/lifestyle.js';
+import { weekDates } from '../util.js';
 
 export function weights(days = 120) {
   const from = addDays(todayStr(), -days);
@@ -43,9 +44,14 @@ export function weightTrend() {
 }
 const fmtP = (v) => (v > 0 ? '+' : '') + v.toFixed(2).replace('.', ',');
 
-/** Kennzahlen der letzten n Tage */
+/** Wochen (Mo–So): offset 0 = diese Woche (bis heute), -1 = letzte Woche */
+export function weekRange(offset = 0) {
+  const t = todayStr();
+  return weekDates(addDays(t, offset * 7)).filter((d) => d <= t);
+}
+/** Kennzahlen: n Tage bis end, oder direkt eine Liste von Daten */
 export function periodStats(n = 7, end = todayStr()) {
-  const dates = lastNDates(n, end);
+  const dates = Array.isArray(n) ? n : lastNDates(n, end);
   const logged = dates.filter((d) => all('log').some((e) => e.date === d));
   const tots = logged.map((d) => dayTotals(d));
   const days = dates.map((d) => get('days', d) || {});
@@ -59,7 +65,7 @@ export function periodStats(n = 7, end = todayStr()) {
     kcal: avg(tots.map((t) => t.kcal)), p: avg(tots.map((t) => t.p)), c: avg(tots.map((t) => t.c)), f: avg(tots.map((t) => t.f)),
     fib: avg(tots.map((t) => t.fib)), free: avg(tots.map((t) => t.free)), sat: avg(tots.map((t) => t.sat)),
     sleep: avg(days.map((d) => d.sleep?.h).filter(Boolean)), sleepQ: avg(days.map((d) => d.sleep?.q).filter(Boolean)),
-    steps: avg(days.map((d) => d.steps).filter(Boolean)), water: avg(days.map((d) => d.water).filter(Boolean)),
+    steps: avg(days.map((d) => d.steps).filter(Boolean)), water: avg(dates.map((d) => waterTotal(d)).filter(Boolean)),
     energy: avg(days.map((d) => d.mood?.energy).filter(Boolean)), mood: avg(days.map((d) => d.mood?.mood).filter(Boolean)), stress: avg(days.map((d) => d.mood?.stress).filter(Boolean)),
     workouts: ws.length, sets, cardio: days.filter((d) => d.cardio).length, light: days.filter((d) => d.light).length,
     suppDays, lateCaf, weightAvg: avg(days.map((d) => d.weight).filter(Boolean)),
@@ -81,7 +87,8 @@ export function stagnating() {
 }
 
 export function tips() {
-  const s = periodStats(7);
+  let s = periodStats(weekRange(0));
+  if (s.loggedDays < 3) s = periodStats(weekRange(-1)); // Wochenanfang: letzte Woche (Mo–So) bewerten
   const t = targets();
   const l = lifestyle();
   const out = [];

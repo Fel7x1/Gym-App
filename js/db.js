@@ -5,7 +5,7 @@
 import { uid } from './util.js';
 
 const DB_NAME = 'gym-app';
-const DB_VERSION = 1;
+const DB_VERSION = 2; // 2: routines, photos, photoBlobs (nur neue Stores, nichts wird gelöscht)
 export const STORES = [
   'settings',   // {id: key, v: value}
   'foods',      // eigene + gespeicherte Online-Lebensmittel
@@ -22,10 +22,14 @@ export const STORES = [
   'todos',      // Umsetzungs-Checkliste
   'appts',      // Wochentermine
   'leftovers',  // Reste-Timer
+  'routines',   // Meditation & Dehnen {id, name, kind, steps:[{text, sec}]}
 ];
+// Fotos liegen getrennt: Metadaten + Vorschaubild im Speicher, große Bilder nur bei Bedarf.
+// Sie sind nicht im normalen Backup (optional zuschaltbar, siehe exportData).
+export const PHOTO_STORES = ['photos', 'photoBlobs'];
 
 let idb;
-const cache = Object.fromEntries(STORES.map((s) => [s, new Map()]));
+const cache = Object.fromEntries([...STORES, 'photos'].map((s) => [s, new Map()]));
 
 function req(r) {
   return new Promise((res, rej) => { r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
@@ -35,13 +39,15 @@ export async function openDB() {
   idb = await new Promise((res, rej) => {
     const r = indexedDB.open(DB_NAME, DB_VERSION);
     r.onupgradeneeded = () => {
-      for (const s of STORES) if (!r.result.objectStoreNames.contains(s)) r.result.createObjectStore(s, { keyPath: 'id' });
+      // Nur fehlende Stores anlegen – vorhandene Daten bleiben unangetastet.
+      for (const s of [...STORES, ...PHOTO_STORES]) if (!r.result.objectStoreNames.contains(s)) r.result.createObjectStore(s, { keyPath: 'id' });
     };
     r.onsuccess = () => res(r.result);
     r.onerror = () => rej(r.error);
   });
-  const tx = idb.transaction(STORES, 'readonly');
-  await Promise.all(STORES.map(async (s) => {
+  const pre = [...STORES, 'photos'];
+  const tx = idb.transaction(pre, 'readonly');
+  await Promise.all(pre.map(async (s) => {
     const rows = await req(tx.objectStore(s).getAll());
     for (const row of rows) cache[s].set(row.id, row);
   }));
@@ -76,6 +82,22 @@ export function del(store, id) {
   setSetting('tombstones', ts.slice(-3000));
 }
 
+/* ---------- Fotos (große Bilder nur bei Bedarf laden) ---------- */
+export function putBlob(id, blob) {
+  return new Promise((res, rej) => {
+    const tx = idb.transaction('photoBlobs', 'readwrite');
+    tx.objectStore('photoBlobs').put({ id, blob });
+    tx.oncomplete = () => res(); tx.onerror = () => rej(tx.error);
+  });
+}
+export async function getBlob(id) {
+  const tx = idb.transaction('photoBlobs', 'readonly');
+  return (await req(tx.objectStore('photoBlobs').get(id)))?.blob || null;
+}
+export function delBlob(id) {
+  write('photoBlobs', (os) => os.delete(id));
+}
+
 export function setting(key, def) {
   const r = cache.settings.get(key);
   return r ? r.v : (typeof def === 'object' && def !== null ? structuredClone(def) : def);
@@ -95,10 +117,33 @@ export function updDay(date, patch) {
 
 /* ---------- Backup ---------- */
 
-export function exportData() {
+export async function exportData({ photos = false } = {}) {
   const data = {};
   for (const s of STORES) data[s] = all(s);
-  return { app: 'gym-app', format: 1, exported: new Date().toISOString(), data };
+  const out = { app: 'gym-app', format: 1, exported: new Date().toISOString(), data };
+  if (photos) {
+    out.photos = [];
+    for (const p of all('photos')) {
+      const b = await getBlob(p.id);
+      out.photos.push({ ...p, img: b ? await blobToDataURL(b) : null });
+    }
+  }
+  return out;
+}
+export function blobToDataURL(b) {
+  return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => rej(r.error); r.readAsDataURL(b); });
+}
+async function importPhotos(list) {
+  for (const p of list || []) {
+    if (!p?.id || !p.img) continue;
+    const cur = cache.photos.get(p.id);
+    if (cur && (cur.u || 0) >= (p.u || 0)) continue;
+    const blob = await (await fetch(p.img)).blob();
+    await putBlob(p.id, blob);
+    const { img, ...meta } = p;
+    cache.photos.set(meta.id, meta);
+    write('photos', (os) => os.put(meta));
+  }
 }
 
 /**
@@ -115,6 +160,7 @@ export async function importData(json, mode = 'merge') {
       for (const row of incoming[s] || []) { cache[s].set(row.id, row); tx.objectStore(s).put(row); }
     }
     await new Promise((res, rej) => { tx.oncomplete = res; tx.onerror = () => rej(tx.error); });
+    await importPhotos(json.photos);
     return;
   }
   // Merge
@@ -143,6 +189,7 @@ export async function importData(json, mode = 'merge') {
   cache.settings.set('tombstones', tsRow);
   tx.objectStore('settings').put(tsRow);
   await new Promise((res, rej) => { tx.oncomplete = res; tx.onerror = () => rej(tx.error); });
+  await importPhotos(json.photos);
 }
 
 export async function requestPersist() {

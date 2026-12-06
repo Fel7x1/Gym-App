@@ -3,37 +3,41 @@ import { h, icon, haptic } from '../ui.js';
 import { day, setting, all } from '../db.js';
 import { fmt, fmtMax, todayStr, weekdayIdx, timeToMin, daysBetween, WD_LONG, fmtDate } from '../util.js';
 import { meals, targets, mealTarget, stepsGoal, lifestyle, fiberTarget, profile } from '../core/settings.js';
-import { dayTotals, mealEntries, totals, dayChecks } from '../core/nutrition.js';
+import { dayTotals, mealEntries, totals, dayChecks, drinkEntries, DRINK_MEAL } from '../core/nutrition.js';
 import { nextPlanDay, activeWorkout, deloadSuggestion, deloadActive } from '../core/training.js';
 import { donut, stackedBar, badge } from './common.js';
 import { openMealDetail, openFoodPicker } from './food.js';
-import { openWeight, openSleep, openSteps, addWater, suppCard, caffeineSummary, openCaffeine, openDayCheck, tile } from './lifestyle.js';
+import { openWeight, openSleep, openSteps, addWater, suppCard, caffeineSummary, openCaffeine, openDayCheck, tile, waterTotal } from './lifestyle.js';
+import { greeting, verseCard, morningReminder, prefs as morningPrefs } from './morning.js';
+import { photoReminder } from './photos.js';
 import { startWorkout, deloadCard } from './training.js';
 import { leftoverAlerts } from './shopping.js';
 import { INFO } from '../data/info.js';
 import { go } from '../router.js';
+
+export const DRINK_COLOR = '#7dd3fc';
 
 export function todayView() {
   const date = todayStr();
   const t = targets();
   const ms = meals();
   const perMeal = ms.map((m) => ({ m, t: totals(mealEntries(date, m.id)) }));
+  const dr = totals(drinkEntries(date));
+  if (dr.kcal > 0) perMeal.push({ m: { id: DRINK_MEAL, name: 'Getränke', color: DRINK_COLOR, drinks: true }, t: dr });
   const tot = dayTotals(date);
   const d = day(date);
   const remain = t.kcal - tot.kcal;
-  const hour = new Date().getHours();
-  const greet = hour < 11 ? 'Guten Morgen' : hour < 18 ? 'Hallo' : 'Guten Abend';
-  const name = profile().name;
+  const openMeal = (m) => (m.drinks ? go('ernaehrung') : openMealDetail(date, m.id));
 
   const ring = h('div', { class: 'card', style: { paddingBottom: '10px' } },
-    donut(perMeal.map(({ m, t: mt }) => ({ value: mt.kcal, color: m.color, onclick: () => openMealDetail(date, m.id) })), t.kcal, {
-      center: h('div', { class: 'center' },
+    donut(perMeal.map(({ m, t: mt }) => ({ value: mt.kcal, color: m.color, onclick: () => openMeal(m) })), t.kcal, {
+      center: h('button', { class: 'ring-hit', 'aria-label': 'Zur Ernährung', onclick: () => { haptic(); go('ernaehrung'); } },
         h('div', { class: 'big' }, fmt(tot.kcal)),
         h('div', { class: 'small muted' }, `von ${fmt(t.kcal)} kcal`),
         h('div', { class: 'small bold mt-s ' + (remain < 0 ? 'red' : 'acc') }, remain >= 0 ? `noch ${fmt(remain)}` : `${fmt(-remain)} drüber`)),
     }),
-    h('div', { class: 'legend' }, perMeal.map(({ m, t: mt }) => h('button', { onclick: () => { haptic(); openMealDetail(date, m.id); } },
-      h('span', { class: 'dot', style: { background: m.color } }), h('span', null, m.name), h('span', { class: 'v' }, fmt(mt.kcal) + ' / ' + fmt(mealTarget(m).kcal))))));
+    h('div', { class: 'legend' }, perMeal.map(({ m, t: mt }) => h('button', { onclick: () => { haptic(); openMeal(m); } },
+      h('span', { class: 'dot', style: { background: m.color } }), h('span', null, m.name), h('span', { class: 'v' }, m.drinks ? fmt(mt.kcal) + ' kcal' : fmt(mt.kcal) + ' / ' + fmt(mealTarget(m).kcal))))));
 
   const macros = h('div', { class: 'card' },
     h('div', { class: 'card-h' }, h('h3', null, 'Makros'), h('button', { class: 'plain-btn', onclick: () => openFoodPicker({ date, meal: currentMeal(ms) }) }, '+ Essen')),
@@ -42,7 +46,7 @@ export function todayView() {
     stackedBar('Fett', perMeal.map(({ m, t: mt }) => ({ value: mt.f, color: m.color })), t.f),
     stackedBar('Ballaststoffe', perMeal.map(({ m, t: mt }) => ({ value: mt.fib, color: m.color })), fiberTarget()));
 
-  const water = d.water || 0;
+  const water = waterTotal(date);
   const tiles = h('div', { class: 'grid2 mb' },
     tile('scale', 'Gewicht', d.weight ? fmtMax(d.weight, 1) : '–', d.weight ? 'kg' : 'eintragen', () => openWeight(date)),
     tile('moon', 'Schlaf', d.sleep?.h ? fmtMax(d.sleep.h, 1) : '–', d.sleep?.h ? `h · ${'★'.repeat(d.sleep.q || 0)}` : 'eintragen', () => openSleep(date)),
@@ -53,18 +57,24 @@ export function todayView() {
       h('div', { class: 'row', style: { gap: '6px', marginTop: '2px' } },
         h('button', { class: 'btn xs', onclick: () => addWater(date, 250) }, '+250'),
         h('button', { class: 'btn xs', onclick: () => addWater(date, 500) }, '+500'),
-        water ? h('button', { class: 'btn xs', onclick: () => addWater(date, -250) }, '−') : null)));
+        d.water ? h('button', { class: 'btn xs', onclick: () => addWater(date, -250) }, '−') : null)));
 
   return h('div', null,
-    h('div', { class: 'muted small', style: { margin: '-2px 4px 12px' } }, `${greet}${name ? ', ' + name : ''} · ${fmtDate(date, { weekday: 'long', day: 'numeric', month: 'long' })}`),
     reminders(date),
     ring, macros, tiles,
     trainingCard(),
     deloadCard(),
     caffeineCard(date),
+    suppCard(),
+    morningPrefs().verse ? verseCard(date) : null,
     checksCard(date),
-    suppCard(date),
     tipCard());
+}
+
+/** Kopfzeile für „Heute“: Begrüßung groß, darunter „Heute“ + Datum */
+export function todayHeader() {
+  const date = todayStr();
+  return { title: greeting(), subtitle: h('span', null, h('b', null, 'Heute'), ' · ' + fmtDate(date, { weekday: 'long', day: 'numeric', month: 'long' })) };
 }
 
 function currentMeal(ms) {
@@ -148,8 +158,12 @@ function reminders(date) {
   if (ev != null && nowMin >= ev && !d.evening) out.push(rem('🌙', 'Zeit für die Abendroutine', `Schlafenszeit ${l.bedtime} Uhr`, () => go('mehr/schlaf')));
   // Morgenlicht
   if (now.getHours() >= 6 && now.getHours() < 12 && !d.light) out.push(rem('☀️', 'Morgenlicht schon getankt?', '10–30 Minuten draußen', () => go('mehr/schlaf')));
-  // Gewicht
-  if (now.getHours() < 11 && !d.weight) out.push(rem('⚖️', 'Morgens wiegen', 'Nüchtern, nach dem Toilettengang', () => openWeight(date)));
+  // Morgen-Check (Schlaf & Gewicht)
+  const mr = morningReminder(date);
+  if (mr) out.unshift(rem(mr.emoji, mr.title, mr.sub, mr.onclick));
+  // Foto-Tag
+  const pr = photoReminder(date);
+  if (pr) out.unshift(rem(pr.emoji, pr.title, pr.sub, pr.onclick));
   // Reste
   for (const a of leftoverAlerts()) out.push(rem('🥡', a.title, a.sub, () => go('mehr/einkauf')));
   if (!out.length) return null;
