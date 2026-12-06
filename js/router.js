@@ -5,9 +5,9 @@ const routes = {};
 let current = null;
 
 export const TABS = [
-  { id: 'heute', label: 'Heute', icon: 'home' },
   { id: 'training', label: 'Training', icon: 'dumbbell' },
   { id: 'ernaehrung', label: 'Ernährung', icon: 'food' },
+  { id: 'heute', label: 'Heute', icon: 'home', center: true },
   { id: 'fortschritt', label: 'Fortschritt', icon: 'chart' },
   { id: 'mehr', label: 'Mehr', icon: 'more' },
 ];
@@ -36,10 +36,10 @@ export function render(keepScroll = true) {
   const out = fn(p);
   top.replaceChildren(...[
     out.back ? h('button', { class: 'back', onclick: () => history.length > 1 ? history.back() : go(out.back) }, icon('back'), 'Zurück') : null,
-    h('h1', null, out.title),
+    out.subtitle ? h('div', { class: 'grow' }, h('h1', null, out.title), h('div', { class: 'top-sub' }, out.subtitle)) : h('h1', null, out.title),
     out.actions ? h('div', { class: 'top-actions' }, out.actions) : null,
   ].filter(Boolean));
-  top.className = out.back ? 'sub' : '';
+  top.className = out.back ? 'sub' : out.subtitle ? 'greet' : '';
   if (!same) view.style.animation = 'none', void view.offsetWidth, view.style.animation = '';
   view.replaceChildren(out.node);
   if (same && keepScroll) window.scrollTo(0, y); else window.scrollTo(0, 0);
@@ -50,9 +50,9 @@ export function render(keepScroll = true) {
 function renderTabs(active) {
   const nav = document.getElementById('tabs');
   nav.replaceChildren(...TABS.map((t) => h('button', {
-    class: t.id === active ? 'on' : '',
+    class: (t.id === active ? 'on' : '') + (t.center ? ' center' : ''),
     onclick: () => { haptic(); if (t.id === active && location.hash.includes('/')) go(t.id); else go(t.id); },
-  }, icon(t.icon), t.label)));
+  }, t.center ? h('span', { class: 'pill' }, icon(t.icon)) : icon(t.icon), t.label)));
 }
 
 window.addEventListener('hashchange', () => render(false));

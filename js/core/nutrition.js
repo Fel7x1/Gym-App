@@ -2,15 +2,61 @@
 import { all, get, setting } from '../db.js';
 import { BASE_FOODS, NUTRIENT_KEYS } from '../data/foods.js';
 import { profile } from './settings.js';
-import { weekDates, sum } from '../util.js';
+import { weekDates, sum, norm } from '../util.js';
 
 const baseMap = new Map(BASE_FOODS.map((f) => [f.id, f]));
+
+/* ---------- BLS 4.0 (Bundeslebensmittelschlüssel), wird erst bei Bedarf geladen ---------- */
+let BLS = null, blsLoading = null;
+// Spalten in data/bls.json: Code, Name, kcal, Eiweiß, KH, Fett, Ballaststoffe, Zucker, ges. FS, Salz
+export function loadBLS() {
+  if (BLS) return Promise.resolve(BLS);
+  blsLoading ||= fetch('data/bls.json').then((r) => { if (!r.ok) throw new Error('BLS'); return r.json(); }).then((rows) => {
+    BLS = rows.map(([code, name, kcal, p, c, f, fib, sug, sat, salt]) => ({
+      id: 'bls-' + code, name, per: { kcal, p, c, f, fib, sug, sat, salt }, tags: blsTags(code, name), plant: null, portions: [], src: 'bls',
+      unit: blsDrink(code, name) ? 'ml' : undefined, _n: norm(name),
+    }));
+    return BLS;
+  }).catch((e) => { blsLoading = null; throw e; });
+  return blsLoading;
+}
+function blsDrink(code, name) {
+  if (/pulver|konzentrat|sirup/i.test(name)) return false;
+  if (/^[NP]/.test(code)) return true;
+  return /^(H-)?(Voll|Trink|Mager|Butter|Schaf|Ziegen|Stuten|Kakao|Erdbeer|Bananen|Schoko)?milch\b|^Kefir|^Ayran|Milchmischgetränk|Trinkjoghurt|^Molke|[Dd]rink\b/.test(name);
+}
+export const blsReady = () => !!BLS;
+export function blsFoods() { return BLS || []; }
+// BLS-Hauptgruppen grob auf die App-Eigenschaften abbilden
+function blsTags(code, name) {
+  const g = code[0];
+  const t = [];
+  if (g === 'T') t.push('fish', 'animal');
+  if (g === 'M') t.push('dairy', 'animal');
+  if (/Hühnerei|Wachtelei|Eigelb|Eiklar|^Ei\b|Spiegelei|Rührei/.test(name)) t.push('eggs', 'animal');
+  if (g === 'H' && /Linse|Bohne|Erbse|Kichererbse|Soja|Tofu|Lupine/.test(name)) t.push('legumes');
+  if (g === 'H' && /nuss|Mandel|kern|samen|Sesam|Pistazie/i.test(name)) t.push('nuts');
+  if (g === 'V' && /Huhn|Hähnchen|Hühner|Pute|Ente|Gans|Geflügel|Wachtel|Truthahn/.test(name)) t.push('poultry', 'animal');
+  else if (g === 'U' || g === 'V') t.push('red', 'animal');
+  if (g === 'W') t.push('processed', 'sausage', 'animal');
+  if (g === 'F') t.push('fruit');
+  if (g === 'F' && /beere/i.test(name)) t.push('berries');
+  if (g === 'G') t.push('veg');
+  if (g === 'P' && !/alkoholfrei/i.test(name)) t.push('alcohol');
+  return t;
+}
+
 export function allFoods() {
   return [...BASE_FOODS, ...all('foods')];
 }
 export function findFood(id) {
-  return baseMap.get(id) || get('foods', id);
+  return baseMap.get(id) || get('foods', id) || BLS?.find((f) => f.id === id);
 }
+
+/** Getränke werden in ml erfasst */
+export const DRINK_MEAL = 'drinks';
+export const isDrink = (food) => food?.unit === 'ml';
+export const unitOf = (food) => (isDrink(food) ? 'ml' : 'g');
 
 export const TAGS = {
   poultry: 'Geflügel', red: 'Rotes Fleisch', fish: 'Fisch', eggs: 'Eier', legumes: 'Hülsenfrüchte',
@@ -65,11 +111,12 @@ export function entryNut(e) {
   const f = e.food, fac = (e.g || 0) / 100, out = {};
   for (const k of NUTRIENT_KEYS) out[k] = (f.per[k] || 0) * fac;
   out.free = (f.per.free || 0) * fac;
+  out.caf = (f.per.caf || 0) * fac;
   out.leu = (f.per.leu != null ? f.per.leu * fac : out.p * (f.tags?.includes('animal') ? 0.085 : 0.07));
   return out;
 }
 export function totals(entries) {
-  const t = { leu: 0, free: 0 };
+  const t = { leu: 0, free: 0, caf: 0 };
   for (const k of NUTRIENT_KEYS) t[k] = 0;
   for (const e of entries) {
     const n = entryNut(e);
@@ -79,6 +126,18 @@ export function totals(entries) {
 }
 export const dayEntries = (date) => all('log').filter((e) => e.date === date).sort((a, b) => (a.t || 0) - (b.t || 0));
 export const mealEntries = (date, meal) => dayEntries(date).filter((e) => e.meal === meal);
+export const drinkEntries = (date) => mealEntries(date, DRINK_MEAL);
+
+/** Getrunkene Menge in ml (alle Einträge mit ml-Einheit, ohne Alkohol) – zählt zum Wasser */
+export function drinkMl(date) {
+  return sum(dayEntries(date).filter((e) => isDrink(e.food) && !(e.food.tags || []).includes('alcohol')), (e) => e.g);
+}
+/** Koffein aus erfassten Getränken: [{id, name, mg, time, log:true}] */
+export function logCaffeine(date) {
+  return dayEntries(date).filter((e) => e.food.per?.caf > 0).map((e) => ({
+    id: e.id, name: e.food.name + ` (${Math.round(e.g)} ${unitOf(e.food)})`, mg: Math.round(e.food.per.caf * e.g / 100), time: e.time || '12:00', log: true,
+  }));
+}
 
 /** Supplements, die am Tag abgehakt wurden, als Nährstoffe */
 export function supplementNut(date) {
@@ -143,7 +202,10 @@ export function recipeAsFood(r) {
 
 /** Food-Snapshot für Logeinträge (bleibt stabil, auch wenn das Lebensmittel später geändert wird) */
 export function snapshot(f) {
-  return { id: f.id, name: f.name, brand: f.brand || null, per: { ...f.per }, tags: f.tags || [], plant: f.plant || null, plants: f.plants || null, meatShare: f.meatShare ?? null, portions: f.portions || [] };
+  const o = { id: f.id, name: f.name, brand: f.brand || null, per: { ...f.per }, tags: f.tags || [], plant: f.plant || null, plants: f.plants || null, meatShare: f.meatShare ?? null, portions: f.portions || [] };
+  if (f.unit) o.unit = f.unit;
+  if (f.src) o.src = f.src;
+  return o;
 }
 
 export function kcalOf(food, g) {

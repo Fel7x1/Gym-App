@@ -3,10 +3,10 @@ import { h, icon, haptic, formSheet, toast, li } from '../ui.js';
 import { day, setting, setSetting } from '../db.js';
 import { fmt, fmtMax, todayStr, num, weekDates } from '../util.js';
 import { meals, targets, mealTarget, fiberTarget, fiberPlan } from '../core/settings.js';
-import { dayTotals, mealEntries, entryNut, weekStats, FREQ, dayChecks } from '../core/nutrition.js';
+import { dayTotals, mealEntries, entryNut, weekStats, FREQ, dayChecks, drinkEntries, drinkMl, unitOf, DRINK_MEAL, totals } from '../core/nutrition.js';
 import { openFoodPicker, openMealDetail, openAmount, copyDayFromYesterday, manageFoods, manageRecipes, manageTemplates } from './food.js';
 import { put, del } from '../db.js';
-import { addWater } from './lifestyle.js';
+import { addWater, waterTotal, caffeineSummary, openCaffeine } from './lifestyle.js';
 import { dayNav, progressRow, microList, microSummary, kv, badge } from './common.js';
 import { render } from '../router.js';
 
@@ -19,7 +19,8 @@ export function nutritionView() {
   const t = targets();
   const tot = dayTotals(date);
   const ms = meals();
-  const water = day(date).water || 0;
+  const water = waterTotal(date);
+  const manualWater = day(date).water || 0;
   const mc = microSummary(tot);
   const freePct = tot.kcal ? (tot.free * 4 / tot.kcal) * 100 : 0;
 
@@ -37,11 +38,13 @@ export function nutritionView() {
         progressRow('Fett', tot.f, t.f, 'g', '#ffd166'),
         progressRow('Ballaststoffe', tot.fib, fiberTarget(date), 'g', '#9be7c4')),
       ms.map((m) => mealSection(date, m)),
+      drinksSection(date),
       h('button', { class: 'btn block mb', onclick: () => copyDayFromYesterday(date) }, icon('copy'), 'Ganzen Tag von gestern kopieren'),
       h('div', { class: 'card' },
         h('div', { class: 'card-h' }, h('h3', null, '💧 Wasser'), h('span', { class: 'num' }, h('b', null, fmtMax(water / 1000, 2)), h('span', { class: 'muted' }, ` / ${fmtMax(t.water / 1000, 1)} l`))),
         h('div', { class: 'bar mb' }, h('i', { style: { width: Math.min(100, water / t.water * 100) + '%', background: '#64b5ff' } })),
-        h('div', { class: 'grid4' }, [[-250, '−250'], [250, '+250'], [330, '+330'], [500, '+500']].map(([ml, l]) => h('button', { class: 'btn sm', onclick: () => addWater(date, ml) }, l)))),
+        drinkMl(date) ? h('div', { class: 'xs muted mb' }, `davon ${fmtMax(drinkMl(date) / 1000, 2)} l aus Getränken, ${fmtMax(manualWater / 1000, 2)} l Wasser schnell eingetragen`) : null,
+        h('div', { class: 'grid4' }, [[-250, '−250'], [250, '+250'], [330, '+330'], [500, '+500']].map(([ml, l]) => h('button', { class: 'btn sm', disabled: ml < 0 && !manualWater, onclick: () => addWater(date, ml) }, l)))),
       h('div', { class: 'card' },
         h('div', { class: 'card-h' }, h('h3', null, 'Mikronährstoffe'),
           h('div', { class: 'row', style: { gap: '6px' } }, badge('● ' + mc.g, 'g'), badge('● ' + mc.y, 'y'), badge('● ' + mc.r, 'r'))),
@@ -79,13 +82,37 @@ function mealSection(date, m) {
     es.map((e) => {
       const n = entryNut(e);
       return h('button', { class: 'food-row', onclick: () => openAmount(e.food, {
-        g: e.g, addLabel: 'Menge speichern',
-        onAdd: (g) => { put('log', { ...e, g }); refresh(); },
+        g: e.g, addLabel: 'Speichern', time: e.time,
+        onAdd: (g, time) => { put('log', { ...e, g, time }); refresh(); },
         onDelete: () => { del('log', e.id); toast('Entfernt'); refresh(); },
       }) },
-        h('div', { class: 'grow' }, h('div', { class: 'n ellipsis' }, e.food.name), h('div', { class: 'm' }, `${fmt(e.g)} g · E ${fmtMax(n.p)} · K ${fmtMax(n.c)} · F ${fmtMax(n.f)}`)),
+        h('div', { class: 'grow' }, h('div', { class: 'n ellipsis' }, e.food.name), h('div', { class: 'm' }, `${fmt(e.g)} ${unitOf(e.food)} · E ${fmtMax(n.p)} · K ${fmtMax(n.c)} · F ${fmtMax(n.f)}`)),
         h('div', { class: 'k' }, fmt(n.kcal)));
     }));
+}
+
+function drinksSection(date) {
+  const es = drinkEntries(date);
+  const t = totals(es);
+  const ml = es.reduce((a, e) => a + e.g, 0);
+  const caf = caffeineSummary(date);
+  return h('div', { class: 'card' },
+    h('div', { class: 'card-h', style: { marginBottom: es.length ? '6px' : 0 } },
+      h('div', { class: 'meal-h grow' },
+        h('span', { class: 'bar-col', style: { background: '#7dd3fc' } }),
+        h('div', null, h('div', { class: 'bold' }, '🥤 Getränke'), h('div', { class: 'xs muted' }, `${fmtMax(ml / 1000, 2)} l · ${fmt(t.kcal)} kcal${caf.total ? ` · ☕ ${fmt(caf.total)} mg Koffein` : ''}`))),
+      h('button', { class: 'icon-btn acc', 'aria-label': 'Getränk hinzufügen', onclick: () => openFoodPicker({ date, meal: DRINK_MEAL }) }, icon('plus'))),
+    es.map((e) => {
+      const n = entryNut(e);
+      return h('button', { class: 'food-row drink-row', onclick: () => openAmount(e.food, {
+        g: e.g, addLabel: 'Speichern', time: e.time,
+        onAdd: (g, time) => { put('log', { ...e, g, time }); refresh(); },
+        onDelete: () => { del('log', e.id); toast('Entfernt'); refresh(); },
+      }) },
+        h('div', { class: 'grow' }, h('div', { class: 'n ellipsis' }, e.food.name), h('div', { class: 'm' }, [e.time, `${fmt(e.g)} ${unitOf(e.food)}`, n.caf ? `☕ ${fmt(n.caf)} mg` : null].filter(Boolean).join(' · '))),
+        h('div', { class: 'k' }, fmt(n.kcal)));
+    }),
+    caf.total ? h('button', { class: 'plain-btn mt-s', onclick: () => openCaffeine(date) }, 'Koffein-Verlauf ansehen') : null);
 }
 
 function weekCard(date) {

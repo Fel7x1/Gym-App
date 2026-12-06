@@ -6,11 +6,12 @@ import { profile, saveProfile, targets, saveTargets, meals, saveMeals, mealTarge
 import { dayTotals, totals, mealEntries, MICROS, microNeed, weekStats, FREQ } from '../core/nutrition.js';
 import { workouts, exById, isWork, weeklyVolume, deloadActive, deloadSignals, exHistory } from '../core/training.js';
 import { MUSCLES } from '../data/exercises.js';
-import { weightTrend, periodStats, tips } from '../core/insights.js';
+import { weightTrend, periodStats, tips, weekRange } from '../core/insights.js';
 import { caffeineSummary, supplements, suppDoseText } from './lifestyle.js';
 import { MARKERS } from './health.js';
 import { INFO } from '../data/info.js';
 import { render, go } from '../router.js';
+import { prefs as morningPrefs, savePrefs, openMorning } from './morning.js';
 
 const refresh = () => render();
 
@@ -23,6 +24,7 @@ export function moreView() {
       sec('Ich', [
         li({ icon: 'user', color: '#5ee6b5', title: 'Profil & Ziele', sub: 'Kalorien, Makros, Mahlzeiten', onclick: () => go('mehr/profil') }),
         li({ icon: 'ruler', color: '#64b5ff', title: 'Körpermaße', onclick: () => go('mehr/masse') }),
+        li({ emoji: '📸', title: 'Fortschrittsfotos', onclick: () => go('mehr/fotos') }),
         li({ icon: 'blood', color: '#f2777a', title: 'Blutwerte', onclick: () => go('mehr/blut') }),
       ]),
       sec('Alltag', [
@@ -30,6 +32,8 @@ export function moreView() {
         li({ icon: 'coffee', color: '#ffb547', title: 'Koffein', onclick: () => go('mehr/koffein') }),
         li({ icon: 'pill', color: '#ef86c8', title: 'Supplements', onclick: () => go('mehr/supplements') }),
         li({ icon: 'cart', color: '#5ee6b5', title: 'Einkauf & Meal Prep', sub: 'Liste, Vorrat, Prep, Reste', onclick: () => go('mehr/einkauf') }),
+        li({ icon: 'leaf', color: '#9be7c4', title: 'Meditation & Dehnen', sub: 'Eigene Abläufe mit Schritt-Timer', onclick: () => go('mehr/achtsamkeit') }),
+        li({ icon: 'sun', color: '#ffd166', title: 'Morgen-Check & Bibelvers', sub: morningSub(), onclick: morningSettings }),
       ]),
       sec('Umsetzung', [
         li({ icon: 'list', color: '#ffd166', title: 'Checkliste & Termine', sub: `${todoProgress()} % umgesetzt`, onclick: () => go('mehr/umsetzung') }),
@@ -41,6 +45,21 @@ export function moreView() {
         li({ icon: 'info', color: '#8e8e93', title: 'Datenschutz & App', onclick: () => go('mehr/info') }),
       ])),
   };
+}
+
+function morningSub() {
+  const p = morningPrefs();
+  return `Popup ${p.popup ? 'an' : 'aus'} · Vers ${p.verse ? 'an' : 'aus'}`;
+}
+function morningSettings() {
+  const s = sheet('Morgen-Check & Bibelvers', () => {
+    const p = morningPrefs();
+    return h('div', null,
+      h('p', { class: 'small muted mb' }, 'Beim ersten Öffnen vor 11 Uhr fragt die App nach Schlaf und Gewicht und zeigt den Vers des Tages. Überspringen geht immer – dann bleibt eine Karte auf „Heute“.'),
+      checkRow('Morgen-Popup anzeigen', p.popup, (on) => { savePrefs({ ...p, popup: on }); s.refresh(); refresh(); }),
+      checkRow('Bibelvers des Tages anzeigen', p.verse, (on) => { savePrefs({ ...p, verse: on }); s.refresh(); refresh(); }, 'Lutherbibel 1912 (gemeinfrei), offline'),
+      h('button', { class: 'btn block mt', onclick: () => { s.close(); openMorning(); } }, 'Morgen-Check jetzt öffnen'));
+  });
 }
 
 /* =================== Profil & Ziele =================== */
@@ -200,8 +219,11 @@ export function knowledgeView() {
 }
 
 /* =================== Backup =================== */
+let backupPhotos = false;
 export function backupView() {
   const last = setting('lastBackup', null);
+  const photoCount = all('photos').length;
+  const photoMB = all('photos').reduce((a, p) => a + (p.size || 0), 0) / 1048576;
   const persisted = setting('persisted', null);
   return {
     title: 'Backup & Sync', back: 'mehr',
@@ -213,7 +235,9 @@ export function backupView() {
       h('div', { class: 'card' },
         h('div', { class: 'card-h' }, h('h3', null, 'Backup erstellen'), last ? h('span', { class: 'xs muted' }, 'zuletzt ' + fmtDate(last.slice(0, 10))) : null),
         h('p', { class: 'small muted mb' }, 'Tippe auf „Sichern“ und wähle im Teilen-Menü „In Dateien sichern“ → iCloud Drive (z. B. Ordner „Gym“). Die App erinnert dich wöchentlich.'),
-        h('button', { class: 'btn primary block', onclick: doExport }, icon('share'), 'Sichern')),
+        photoCount ? checkRow(`Fortschrittsfotos mitsichern (${photoCount} Fotos, ca. ${fmtMax(photoMB * 1.37, 1)} MB)`, backupPhotos, (on) => { backupPhotos = on; refresh(); },
+          'Macht die Datei deutlich größer. Tipp: nur ab und zu mit Fotos sichern.') : null,
+        h('button', { class: 'btn primary block mt-s', onclick: doExport }, icon('share'), backupPhotos && photoCount ? 'Sichern (mit Fotos)' : 'Sichern')),
       h('div', { class: 'card' },
         h('h3', { class: 'h3 mb' }, 'Wiederherstellen / Abgleichen'),
         h('p', { class: 'small muted mb' }, '„Zusammenführen“ übernimmt neuere Einträge und behält alles andere – ideal für iPhone ↔ iPad. „Ersetzen“ stellt exakt den Stand der Datei her.'),
@@ -227,8 +251,10 @@ export function backupView() {
   };
 }
 async function doExport() {
-  const data = exportData();
-  const name = `gym-backup-${todayStr()}.json`;
+  const withPhotos = backupPhotos && all('photos').length > 0;
+  if (withPhotos) toast('Fotos werden eingepackt …', 4000);
+  const data = await exportData({ photos: withPhotos });
+  const name = `gym-backup-${todayStr()}${withPhotos ? '-fotos' : ''}.json`;
   const json = JSON.stringify(data);
   const file = new File([json], name, { type: 'application/json' });
   try {
@@ -251,7 +277,7 @@ async function doImport(file) {
     if (json.app !== 'gym-app') throw new Error('Das ist keine Gym-Backup-Datei');
     const n = Object.values(json.data || {}).reduce((s, a) => s + (a?.length || 0), 0);
     const s = sheet('Backup einspielen', () => h('div', null,
-      h('p', { class: 'small muted mb' }, `Datei vom ${fmtDate(json.exported.slice(0, 10), { day: 'numeric', month: 'long', year: 'numeric' })} mit ${fmt(n)} Einträgen.`),
+      h('p', { class: 'small muted mb' }, `Datei vom ${fmtDate(json.exported.slice(0, 10), { day: 'numeric', month: 'long', year: 'numeric' })} mit ${fmt(n)} Einträgen${json.photos?.length ? ` und ${json.photos.length} Fotos` : ''}.`),
       h('button', { class: 'btn primary block mb', onclick: async () => { await importData(json, 'merge'); s.close(); done(); } }, 'Zusammenführen (empfohlen)'),
       h('button', { class: 'btn danger block', onclick: async () => {
         if (await confirmSheet('Alle Daten auf diesem Gerät werden durch die Datei ersetzt.', { ok: 'Ersetzen', danger: true })) { await importData(json, 'replace'); s.close(); done(); }
@@ -261,14 +287,22 @@ async function doImport(file) {
 }
 
 /* =================== Analyse-Export =================== */
-let anaDays = 14;
+let anaDays = 'w1';
+const ANA = {
+  w0: { label: 'Diese Woche', dates: () => weekRange(0) },
+  w1: { label: 'Letzte Woche', dates: () => weekRange(-1) },
+  w2: { label: '2 Wochen', dates: () => [...weekRange(-1), ...weekRange(0)] },
+  w4: { label: '4 Wochen', dates: () => [...weekRange(-3), ...weekRange(-2), ...weekRange(-1), ...weekRange(0)] },
+};
 export function analysisView() {
-  const text = buildAnalysis(anaDays);
+  if (!ANA[anaDays]) anaDays = 'w1';
+  const text = buildAnalysis(ANA[anaDays].dates());
   return {
     title: 'Für Analyse', back: 'mehr',
     node: h('div', null,
       h('p', { class: 'small muted mb' }, 'Eine lesbare Zusammenfassung deiner Daten. Kopieren und bei Claude einfügen, wenn du eine Auswertung möchtest. Es wird nichts automatisch gesendet.'),
-      h('div', { class: 'mb' }, seg([{ value: 7, label: '7 Tage' }, { value: 14, label: '14 Tage' }, { value: 30, label: '30 Tage' }], anaDays, (v) => { anaDays = v; refresh(); })),
+      h('div', { class: 'mb' }, seg(Object.entries(ANA).map(([value, a]) => ({ value, label: a.label })), anaDays, (v) => { anaDays = v; refresh(); })),
+      h('div', { class: 'xs muted mb' }, 'Wochen laufen immer von Montag bis Sonntag.'),
       h('div', { class: 'grid2 mb' },
         h('button', { class: 'btn primary', onclick: async () => {
           try { await navigator.clipboard.writeText(text); haptic('success'); toast('Kopiert – jetzt bei Claude einfügen'); } catch { toast('Kopieren nicht möglich – bitte „Teilen“ nutzen'); }
@@ -278,11 +312,12 @@ export function analysisView() {
   };
 }
 
-export function buildAnalysis(n = 14) {
-  const end = todayStr();
-  const dates = lastNDates(n, end);
+export function buildAnalysis(range = weekRange(-1)) {
+  const dates = Array.isArray(range) ? range : lastNDates(range);
+  const n = dates.length;
+  const end = dates[n - 1];
   const p = profile(), t = targets(), l = lifestyle();
-  const s = periodStats(n, end);
+  const s = periodStats(dates);
   const L = [];
   const f1 = (v, d = 1) => (v == null ? '–' : fmtMax(v, d));
   L.push(`# Gym-App Auswertung: ${fmtDate(dates[0], { day: 'numeric', month: 'short', year: 'numeric' })} bis ${fmtDate(end, { day: 'numeric', month: 'short', year: 'numeric' })} (${n} Tage)`);
@@ -338,12 +373,14 @@ export function buildAnalysis(n = 14) {
   if (sig.length) L.push('Ermüdungssignale: ' + sig.join('; '));
   L.push('');
   L.push('## Schlaf & Alltag');
-  L.push(`Ø Schlaf ${f1(s.sleep)} h (Qualität ${f1(s.sleepQ)}/5), Ø Schritte ${f1(s.steps, 0)}, Ø Wasser ${f1(s.water ? s.water / 1000 : null)} l, Cardio ${s.cardio}×, Morgenlicht ${s.light} Tage, Koffein nach Cutoff an ${s.lateCaf} Tagen`);
+  L.push(`Ø Schlaf ${f1(s.sleep)} h (Qualität ${f1(s.sleepQ)}/5), Ø Schritte ${f1(s.steps, 0)}, Ø Wasser inkl. Getränke ${f1(s.water ? s.water / 1000 : null)} l, Cardio ${s.cardio}×, Morgenlicht ${s.light} Tage, Koffein nach Cutoff an ${s.lateCaf} Tagen`);
+  const mind = dates.flatMap((d) => day(d).mind || []);
+  if (mind.length) L.push(`Meditation/Dehnen: ${mind.length} Einheiten, ${mind.reduce((a, x) => a + (x.min || 0), 0)} Min. (` + mind.map((x) => x.name).join(', ') + ')');
   L.push('Tage (Schlaf h/Qualität | Schritte | Koffein mg | Energie/Stimmung/Stress):');
   for (const d of dates) {
     const x = day(d);
-    if (!x.sleep && !x.steps && !x.caf && !x.mood) continue;
     const c = caffeineSummary(d);
+    if (!x.sleep && !x.steps && !c.total && !x.mood) continue;
     L.push(`- ${d}: ${x.sleep ? f1(x.sleep.h) + 'h/' + (x.sleep.q || '?') : '–'} | ${x.steps ?? '–'} | ${c.total || 0}${c.late.length ? ' (spät)' : ''} | ${x.mood ? `${x.mood.energy}/${x.mood.mood}/${x.mood.stress}` : '–'}`);
   }
   const sp = supplements();
@@ -377,12 +414,15 @@ export function infoView() {
         h('div', { class: 'bold mb' }, 'Privat by Design'),
         h('p', null, 'Alle Daten liegen nur in dieser App auf deinem Gerät (IndexedDB). Es gibt kein Konto, keinen Server und keine Analyse-Tools.'),
         h('p', null, 'Einzige Ausnahme: Wenn du online nach Lebensmitteln suchst oder einen Barcode scannst, wird nur der Suchbegriff bzw. Barcode an Open Food Facts gesendet.'),
+        h('p', null, 'Fortschrittsfotos werden verkleinert und nur in dieser App gespeichert – nicht in deiner Fotomediathek und nicht im Internet.'),
         h('p', null, 'Wichtig: Wenn du die App vom Home-Bildschirm löschst, sind auch die Daten weg. Deshalb wöchentlich ein Backup in iCloud Drive speichern.')),
       h('div', { class: 'card' },
         kvRow('Ernährungseinträge', fmt(counts[0])), kvRow('Trainings', fmt(counts[1])), kvRow('Tage mit Werten', fmt(counts[2])), kvRow('Eigene Lebensmittel', fmt(counts[3])),
         kvRow('Version', window.APP_VERSION || '1')),
       h('div', { class: 'card' },
         h('div', { class: 'small muted mb' }, 'Lebensmitteldaten: Open Food Facts (ODbL). Grundwerte: gerundete Richtwerte nach gängigen Nährwerttabellen.'),
+        h('div', { class: 'small muted mb' }, 'Max Rubner-Institut (2025): Bundeslebensmittelschlüssel (BLS), Version 4.0 – Deutsche Nährstoffdatenbank. Karlsruhe. DOI: 10.25826/Data20251217-134202-0. Lizenz CC BY 4.0. Auszug (Kalorien, Makros, Ballaststoffe, Zucker, gesättigte Fettsäuren, Salz); Kalorien aus den Makros berechnet. Nicht vom MRI veröffentlicht.'),
+        h('div', { class: 'small muted mb' }, 'Bibelverse: Lutherbibel 1912 (gemeinfrei).'),
         h('button', { class: 'btn block', onclick: async () => { const ok = await requestPersist(); setSetting('persisted', ok); toast(ok ? 'Dauerhafter Speicher aktiv' : 'Nicht bestätigt – Backups machen'); refresh(); } }, 'Dauerhaften Speicher anfragen'))),
   };
 }

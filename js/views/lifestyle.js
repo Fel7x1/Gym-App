@@ -1,6 +1,7 @@
 // Schlaf, Schritte, Wasser, Gewicht, Tagescheck, Koffein, Supplements.
 import { h, icon, sheet, toast, haptic, formSheet, field, checkRow, seg, confirmSheet, empty, li } from '../ui.js';
-import { day, updDay, setting, setSetting, all } from '../db.js';
+import { day, updDay, setting, setSetting, all, get, put } from '../db.js';
+import { logCaffeine, drinkMl } from '../core/nutrition.js';
 import { fmt, fmtMax, num, todayStr, addDays, nowTime, timeToMin, minToTime, uid, avg, lastNDates, weekDates, relDay } from '../util.js';
 import { lifestyle, saveLifestyle, targets, stepsGoal } from '../core/settings.js';
 import { lineChart, barChart } from '../charts.js';
@@ -49,6 +50,10 @@ export function openSteps(date = todayStr()) {
   });
 }
 
+/** Wasser gesamt: manuell + alkoholfreie Getränke aus der Ernährung */
+export function waterTotal(date) {
+  return (day(date).water || 0) + drinkMl(date);
+}
 export function addWater(date, ml) {
   const d = day(date);
   updDay(date, { water: Math.max(0, (d.water || 0) + ml) });
@@ -89,16 +94,20 @@ function bedMin() {
 export function cutoffTime() {
   return minToTime(bedMin() - lifestyle().cutoffH * 60);
 }
+/** Alle Koffein-Einträge eines Tages: manuelle + aus erfassten Getränken */
+export function cafEntries(date) {
+  return [...(day(date).caf || []), ...logCaffeine(date)].sort((a, b) => (timeToMin(a.time) ?? 0) - (timeToMin(b.time) ?? 0));
+}
 /** Koffein im Körper zu einer Uhrzeit (Minuten), Halbwertszeit 5 h */
 export function caffeineAt(date, atMin) {
-  return (day(date).caf || []).reduce((s, c) => {
+  return cafEntries(date).reduce((s, c) => {
     const t = timeToMin(c.time);
     const dt = atMin - t;
     return dt < 0 ? s : s + c.mg * Math.pow(0.5, dt / 300);
   }, 0);
 }
 export function caffeineSummary(date = todayStr()) {
-  const caf = day(date).caf || [];
+  const caf = cafEntries(date);
   const total = caf.reduce((s, c) => s + c.mg, 0);
   const now = new Date();
   const nowMin = now.getHours() * 60 + now.getMinutes();
@@ -108,15 +117,19 @@ export function caffeineSummary(date = todayStr()) {
 }
 
 export function openCaffeine(date = todayStr()) {
+  const st = { time: nowTime() };
   const s = sheet('Koffein', () => {
     const sum = caffeineSummary(date);
-    const caf = day(date).caf || [];
+    const caf = cafEntries(date);
     return h('div', null,
       h('div', { class: 'grid3 mb' },
         statBox(fmt(sum.total), 'mg heute'), statBox(fmt(sum.now), 'mg im Körper'), statBox(fmt(sum.atBed), 'mg beim Schlafen', sum.atBed > 50 ? 'yellow' : 'acc')),
       h('div', { class: 'small muted mb' }, `Letzter Koffein-Zeitpunkt: ${sum.cutoff} Uhr (${lifestyle().cutoffH} h vor ${lifestyle().bedtime} Uhr). Halbwertszeit ca. 5 h.`),
       sum.pastCutoff ? h('div', { class: 'hint warn' }, '⏰ Cutoff ist vorbei – Koffein jetzt würde deinen Schlaf beeinträchtigen.') : null,
       h('div', { class: 'section-t' }, 'Hinzufügen'),
+      h('div', { class: 'row mb', style: { gap: '10px' } }, h('span', { class: 'small muted' }, 'Uhrzeit'),
+        h('input', { type: 'time', value: st.time, style: { maxWidth: '150px' }, oninput: (e) => (st.time = e.target.value) }),
+        h('button', { class: 'plain-btn', onclick: () => { st.time = nowTime(); s.refresh(); } }, 'Jetzt')),
       h('div', { class: 'chips', style: { flexWrap: 'wrap' } }, drinks().map((d) => h('button', { class: 'chip', onclick: () => add(d) }, `${d.name} · ${d.mg} mg`)),
         h('button', { class: 'chip', onclick: () => formSheet('Eigenes Getränk', [{ key: 'name', label: 'Name' }, { key: 'mg', label: 'Koffein (mg)', type: 'number', int: true }, { key: 'save', label: 'Als Schnellauswahl merken', type: 'select', value: 'ja', options: [{ value: 'ja', label: 'Ja' }, { value: 'nein', label: 'Nein' }] }], (v) => {
           const d = { name: v.name || 'Getränk', mg: num(v.mg) || 0 };
@@ -125,12 +138,29 @@ export function openCaffeine(date = todayStr()) {
         }) }, '+ Eigenes')),
       h('div', { class: 'section-t' }, relDay(date)),
       caf.length ? h('div', { class: 'list' }, caf.map((c) => h('div', { class: 'li' },
-        h('div', { class: 'grow' }, h('div', { class: 't' }, c.name), h('div', { class: 's' }, `${c.time} Uhr · ${c.mg} mg`)),
-        sum.late.includes(c) ? h('span', { class: 'badge y' }, 'spät') : null,
-        h('button', { class: 'icon-btn', onclick: () => { updDay(date, { caf: caf.filter((x) => x !== c) }); s.refresh(); refresh(); } }, icon('trash'))))) : h('div', { class: 'small muted' }, 'Noch nichts.'));
+        h('button', { class: 'grow', style: { textAlign: 'left' }, onclick: () => editEntry(c) },
+          h('div', { class: 't' }, c.log ? '🥤 ' + c.name : c.name), h('div', { class: 's' }, `${c.time} Uhr · ${c.mg} mg${c.log ? ' · aus Getränken' : ''} · ändern`)),
+        sum.late.some((x) => x.id === c.id) ? h('span', { class: 'badge y' }, 'spät') : null,
+        c.log ? null : h('button', { class: 'icon-btn', onclick: () => { updDay(date, { caf: (day(date).caf || []).filter((x) => x.id !== c.id) }); s.refresh(); refresh(); } }, icon('trash'))))) : h('div', { class: 'small muted' }, 'Noch nichts.'),
+      h('div', { class: 'xs muted mt-s' }, 'Getränke mit Koffein aus der Ernährung (z. B. Kaffee, Energy Drink) werden automatisch gezählt.'));
   });
+  function editEntry(c) {
+    if (c.log) {
+      const e = get('log', c.id);
+      if (!e) return;
+      return import('./food.js').then((m) => m.openAmount(e.food, { g: e.g, time: e.time, addLabel: 'Speichern', onAdd: (g, time) => { put('log', { ...e, g, time }); s.refresh(); refresh(); } }));
+    }
+    formSheet('Koffein bearbeiten', [
+      { key: 'name', label: 'Name', value: c.name },
+      { key: 'mg', label: 'Koffein (mg)', type: 'number', int: true, value: c.mg },
+      { key: 'time', label: 'Uhrzeit', type: 'time', value: c.time },
+    ], (v) => {
+      updDay(date, { caf: (day(date).caf || []).map((x) => (x.id === c.id ? { ...x, name: v.name || x.name, mg: num(v.mg) ?? x.mg, time: v.time || x.time } : x)) });
+      s.refresh(); refresh();
+    });
+  }
   function add(d) {
-    const time = nowTime();
+    const time = st.time || nowTime();
     const cut = timeToMin(cutoffTime());
     updDay(date, { caf: [...(day(date).caf || []), { id: uid(), name: d.name, mg: d.mg, time }] });
     haptic('success');
@@ -190,14 +220,28 @@ export function editSupplement(existing, after) {
     } }, 'Löschen') : null,
   });
 }
-export function suppCard(date = todayStr()) {
+/** Bis 04:00 Uhr zählen Häkchen noch für gestern (z. B. Kreatin vor dem Schlafen nach Mitternacht) */
+let suppPick = null; // null = automatisch, sonst Datum
+let suppPickSet = 0;
+export function suppAutoDate() {
+  const now = new Date();
+  return now.getHours() < 4 ? addDays(todayStr(), -1) : todayStr();
+}
+export function suppCard(date = null) {
+  const auto = suppAutoDate();
+  if (suppPick && Date.now() - suppPickSet > 30 * 60000) suppPick = null; // Auswahl nach 30 Min. zurücksetzen
+  const target = date || suppPick || auto;
   const list = supplements();
-  const d = day(date);
+  const d = day(target);
   const taken = d.supps || {};
   const done = list.filter((s) => taken[s.id]).length;
+  const today = todayStr(), yest = addDays(today, -1);
+  const showToggle = !date && list.length;
   return h('div', { class: 'card' },
     h('div', { class: 'card-h' }, h('h3', null, 'Supplements'), h('span', { class: 'badge ' + (list.length && done === list.length ? 'g' : '') }, `${done}/${list.length}`)),
-    list.length ? list.map((s) => checkRow(s.name, !!taken[s.id], (on) => { updDay(date, { supps: { ...taken, [s.id]: on } }); refresh(); }, suppDoseText(s)))
+    showToggle ? h('div', { class: 'mb' }, seg([{ value: yest, label: 'Gestern' }, { value: today, label: 'Heute' }], target, (v) => { suppPick = v; suppPickSet = Date.now(); refresh(); })) : null,
+    showToggle && target !== today ? h('div', { class: 'xs muted mb' }, auto !== today && !suppPick ? 'Bis 4 Uhr zählen Häkchen noch für gestern.' : 'Du hakst gerade für gestern ab.') : null,
+    list.length ? list.map((s) => checkRow(s.name, !!taken[s.id], (on) => { updDay(target, { supps: { ...(day(target).supps || {}), [s.id]: on } }); refresh(); }, suppDoseText(s)))
       : h('div', null, h('div', { class: 'small muted mb' }, 'Lege deine Supplements mit Dosis an (z. B. Kreatin, Omega-3, D3, Magnesium).'),
         h('button', { class: 'btn sm', onclick: () => location.hash = 'mehr/supplements' }, 'Einrichten')));
 }
@@ -205,7 +249,7 @@ export function suppCard(date = todayStr()) {
 /* ---------- Seiten unter „Mehr“ ---------- */
 export function supplementsPage() {
   const list = supplements();
-  const days = lastNDates(14);
+  const days = [...weekDates(addDays(todayStr(), -7)), ...weekDates()].filter((d) => d <= todayStr()); // letzte + diese Woche (Mo–So)
   const adherence = list.map((s) => ({ s, n: days.filter((dt) => day(dt).supps?.[s.id]).length }));
   return {
     title: 'Supplements', back: 'mehr',
@@ -220,8 +264,8 @@ export function supplementsPage() {
         { name: 'Vitamin D3', form: 'Tropfen', units: 1, perUnit: 1000, unit: 'IE', nutrient: 'vitD', time: 'morgens' },
         { name: 'Magnesium', form: 'Kapsel', units: 1, perUnit: 200, unit: 'mg', nutrient: 'mg', time: 'abends' },
       ].map((p) => h('button', { class: 'chip', onclick: () => editSupplement({ ...p }) }, '+ ' + p.name))) : null,
-      list.length ? h('div', null, h('div', { class: 'section-t' }, 'Einnahme letzte 14 Tage'),
-        h('div', { class: 'card' }, adherence.map(({ s, n }) => progressRow(s.name, n, 14, 'Tage')))) : null),
+      list.length ? h('div', null, h('div', { class: 'section-t' }, 'Einnahme letzte & diese Woche (Mo–So)'),
+        h('div', { class: 'card' }, adherence.map(({ s, n }) => progressRow(s.name, n, days.length, 'Tage')))) : null),
   };
 }
 
@@ -240,7 +284,7 @@ export function caffeinePage() {
         h('div', { class: 'small mt' }, `Cutoff heute: `, h('b', null, sum.cutoff + ' Uhr'))),
       h('button', { class: 'btn primary block mb', onclick: () => openCaffeine() }, icon('plus'), 'Getränk eintragen'),
       h('div', { class: 'card' }, h('h3', { class: 'h3 mb' }, 'Letzte 14 Tage'),
-        barChart(days.map((d) => ({ label: relDay(d), short: d.slice(8), value: (day(d).caf || []).reduce((s, c) => s + c.mg, 0) })), { unit: 'mg', target: 400 }),
+        barChart(days.map((d) => ({ label: relDay(d), short: d.slice(8), value: cafEntries(d).reduce((s, c) => s + c.mg, 0) })), { unit: 'mg', target: 400 }),
         h('div', { class: 'xs muted' }, 'Gestrichelt: 400 mg (sichere Tagesmenge für Erwachsene laut EFSA).')),
       h('div', { class: 'card' }, h('h3', { class: 'h3 mb' }, 'Einstellungen'),
         kv('Schlafenszeit', l.bedtime + ' Uhr'), kv('Cutoff', `${l.cutoffH} h vorher`),
@@ -254,7 +298,7 @@ export function sleepPage() {
   const l = lifestyle();
   const days = lastNDates(28);
   const sleeps = days.map((d) => ({ x: d, y: day(d).sleep?.h })).filter((p) => p.y);
-  const last7 = lastNDates(7).map((d) => day(d));
+  const last7 = weekDates().filter((d) => d <= todayStr()).map((d) => day(d)); // diese Woche (Mo–So)
   const avgH = avg(last7.map((d) => d.sleep?.h).filter(Boolean));
   const avgQ = avg(last7.map((d) => d.sleep?.q).filter(Boolean));
   const avgSteps = avg(last7.map((d) => d.steps).filter(Boolean));
@@ -272,14 +316,14 @@ export function sleepPage() {
     title: 'Schlaf & Alltag', back: 'mehr',
     node: h('div', null,
       h('div', { class: 'grid2 mb' },
-        tile('moon', 'Schlaf Ø 7 Tage', avgH ? fmtMax(avgH, 1) : '–', 'h', () => openSleep()),
-        tile('star', 'Qualität Ø', avgQ ? fmtMax(avgQ, 1) : '–', '/5', () => openSleep()),
-        tile('steps', 'Schritte Ø', avgSteps ? fmt(avgSteps) : '–', '', () => openSteps()),
+        tile('moon', 'Schlaf Ø Woche', avgH ? fmtMax(avgH, 1) : '–', 'h', () => openSleep()),
+        tile('star', 'Qualität Ø Woche', avgQ ? fmtMax(avgQ, 1) : '–', '/5', () => openSleep()),
+        tile('steps', 'Schritte Ø Woche', avgSteps ? fmt(avgSteps) : '–', '', () => openSteps()),
         tile('heart', 'Cardio diese Woche', cardioWeek, `/${l.cardioPerWeek}`, () => openCardio())),
       h('div', { class: 'card' }, h('h3', { class: 'h3 mb' }, 'Schlafdauer (28 Tage)'),
         lineChart([{ points: sleeps, color: '#a78bfa', dots: true, fill: true }], { unit: 'h', band: [l.sleepGoal - 0.5, l.sleepGoal + 1], dec: 1 })),
       h('div', { class: 'card' }, h('h3', { class: 'h3 mb' }, 'Heute'),
-        checkRow('Morgenlicht (10–30 Min. draußen)', !!day(t).light, (on) => { updDay(t, { light: on }); refresh(); }, `${lightDays}/7 Tage diese Woche`),
+        checkRow('Morgenlicht (10–30 Min. draußen)', !!day(t).light, (on) => { updDay(t, { light: on }); refresh(); }, `${lightDays}/${last7.length} Tage diese Woche`),
         checkRow('Abendroutine erledigt', !!day(t).evening, (on) => { updDay(t, { evening: on }); refresh(); }, EVENING.join(' · ')),
         h('button', { class: 'btn sm mt-s', onclick: () => openDayCheck() }, 'Energie, Stimmung, Stress eintragen')),
       h('div', { class: 'section-t' }, 'Ziele & Zeiten'),

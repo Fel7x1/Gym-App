@@ -114,6 +114,17 @@ const RAW = [
   ['Haferdrink (angereichert)', 45, .5, 6.5, 1.5, .8, 4, .2, .1, 0, .1, .75, 7, .2, .2, .38, 3, 120, 50, 22, 0, '', 'Hafer', '1 Glas:250'],
   ['Kaffee schwarz', 2, .1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 7, 0, 0, 0, 0, 2, 90, 0, 0, 'polyphenol', 'Kaffee', '1 Tasse:200'],
   ['Grüner Tee', 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 8, 0, 0, 'polyphenol', 'Tee', '1 Tasse:250'],
+  // Getränke (Werte pro 100 ml)
+  ['Wasser', 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, '', '', '1 Glas:250|1 Flasche:500'],
+  ['Mineralwasser', 0, 0, 0, 0, 0, 0, 0, 0, 0, .02, 0, 5, 0, 0, 0, 0, 10, 1, 0, 0, '', '', '1 Glas:250|1 Flasche:750'],
+  ['Espresso', 2, .1, .3, .2, 0, 0, .1, 0, 0, 0, 0, 80, 0, .1, 0, 1, 2, 115, 0, 0, 'polyphenol', 'Kaffee', '1 Espresso:30|Doppelt:60'],
+  ['Cappuccino (Vollmilch)', 40, 2.2, 3.3, 2, 0, 3.3, 1.3, 0, 0, .1, .03, 12, .3, 0, .3, 4, 80, 140, 6, 0, 'dairy animal polyphenol', 'Kaffee', '1 Tasse:180'],
+  ['Schwarzer Tee', 1, 0, .3, 0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 5, 0, 37, 0, 0, 'polyphenol', 'Tee', '1 Tasse:250'],
+  ['Cola', 42, 0, 10.6, 0, 0, 10.6, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 0, 0, 'freesugar', '', '1 Dose:330|1 Flasche:500'],
+  ['Cola Zero', 0, 0, 0, 0, 0, 0, 0, 0, 0, .02, 0, 0, 0, 0, 0, 0, 2, 2, 0, 0, '', '', '1 Dose:330|1 Flasche:500'],
+  ['Energy Drink', 45, 0, 11, 0, 0, 11, 0, 0, 0, .1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 'freesugar', '', '1 Dose:250|1 Dose groß:500'],
+  ['Energy Drink zuckerfrei', 3, 0, .5, 0, 0, 0, 0, 0, 0, .1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, '', '', '1 Dose:250|1 Dose groß:500'],
+  ['Apfelschorle', 24, 0, 5.5, 0, 0, 5.5, 0, 0, 0, 0, 0, 3, 0, .1, 0, 0, 5, 60, 0, 1, 'freesugar', 'Apfel', '1 Glas:250|1 Flasche:500'],
   ['Jodsalz', 0, 0, 0, 0, 0, 0, 0, 0, 0, 100, 0, 0, 0, 0, 0, 0, 0, 0, 2000, 0, '', '', '1 Prise:1'],
 ];
 
@@ -123,12 +134,22 @@ function slug(s) {
   return 'b-' + s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 }
 
+// Getränke: Einheit ml und Koffein (mg pro 100 ml)
+const DRINKS = {
+  'Kefir 1,5 %': 0, 'Milch 1,5 %': 0, 'Orangensaft': 0, 'Haferdrink (angereichert)': 0, 'Wasser': 0, 'Mineralwasser': 0, 'Apfelschorle': 0,
+  'Kaffee schwarz': 45, 'Grüner Tee': 12, 'Espresso': 210, 'Cappuccino (Vollmilch)': 42, 'Schwarzer Tee': 20,
+  'Cola': 10, 'Cola Zero': 12, 'Energy Drink': 32, 'Energy Drink zuckerfrei': 32,
+};
+
 export const BASE_FOODS = RAW.map((r) => {
   const per = {};
   NUTRIENT_KEYS.forEach((k, i) => (per[k] = r[i + 1]));
   const tags = r[21] ? r[21].split(' ') : [];
   if (tags.includes('freesugar')) per.free = per.sug;
+  const drink = r[0] in DRINKS;
+  if (drink && DRINKS[r[0]]) per.caf = DRINKS[r[0]];
   return {
+    unit: drink ? 'ml' : undefined,
     id: slug(r[0]),
     name: r[0],
     per,

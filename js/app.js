@@ -4,7 +4,10 @@ import { route, render } from './router.js';
 import { toast } from './ui.js';
 import { resumeTimer } from './timer.js';
 import { DEFAULT_TODOS, DEFAULT_APPTS } from './data/info.js';
-import { todayView } from './views/today.js';
+import { todayView, todayHeader } from './views/today.js';
+import { maybeShowMorning } from './views/morning.js';
+import { photosView } from './views/photos.js';
+import { mindView } from './views/mind.js';
 import { nutritionView } from './views/nutrition.js';
 import { trainingView, plansView, planEditView, exercisesView } from './views/training.js';
 import { progressView } from './views/progress.js';
@@ -13,9 +16,9 @@ import { sleepPage, caffeinePage, supplementsPage } from './views/lifestyle.js';
 import { shoppingView } from './views/shopping.js';
 import { bloodView, measuresView } from './views/health.js';
 
-window.APP_VERSION = '1.0.0';
+window.APP_VERSION = '1.1.0';
 
-route('heute', () => ({ title: 'Heute', node: todayView() }));
+route('heute', () => ({ ...todayHeader(), node: todayView() }));
 route('ernaehrung', nutritionView);
 route('training', trainingView);
 route('training/plaene', plansView);
@@ -35,6 +38,8 @@ route('mehr/wissen', knowledgeView);
 route('mehr/backup', backupView);
 route('mehr/analyse', analysisView);
 route('mehr/info', infoView);
+route('mehr/fotos', photosView);
+route('mehr/achtsamkeit', mindView);
 
 function seed() {
   if (setting('seeded', false)) return;
@@ -53,12 +58,16 @@ async function main() {
   seed();
   render(false);
   resumeTimer();
+  setTimeout(maybeShowMorning, 400);
   requestPersist().then((ok) => setSetting('persisted', ok));
 
   // Neu zeichnen, wenn die App wieder in den Vordergrund kommt (z. B. neuer Tag)
   let lastDay = new Date().toDateString();
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden && new Date().toDateString() !== lastDay) { lastDay = new Date().toDateString(); render(); }
+    if (document.hidden) return;
+    if (new Date().toDateString() !== lastDay) { lastDay = new Date().toDateString(); render(); }
+    else if (location.hash.slice(1) === '' || location.hash === '#heute') render(); // Begrüßung/Uhrzeit aktualisieren
+    maybeShowMorning();
   });
 
   if ('serviceWorker' in navigator && location.protocol === 'https:') {

@@ -51,7 +51,7 @@ h1, h2, h3, p { margin: 0; }
   display: flex; align-items: center; gap: 10px; min-height: 56px;
 }
 #top h1 { font-size: 32px; font-weight: 800; letter-spacing: -.03em; flex: 1; }
-#top .sub h1 { font-size: 20px; }
+#top.sub h1 { font-size: 24px; }
 #top .back { color: var(--accent); font-size: 17px; display: flex; align-items: center; gap: 2px; padding: 8px 8px 8px 0; }
 #top .top-actions { display: flex; gap: 6px; }
 #view {
@@ -331,3 +331,37 @@ select { background-image: linear-gradient(45deg, transparent 50%, var(--muted) 
   .grid-wide > .card { margin-bottom: 0; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+/* ===== 1.1.0 ===== */
+#top.greet h1 { font-size: 30px; line-height: 1.1; }
+#top .top-sub { font-size: 14px; color: var(--muted); font-weight: 600; margin-top: 3px; }
+#top .top-sub b { color: var(--accent); font-weight: 700; }
+#tabs button.center svg { width: 28px; height: 28px; padding: 0; }
+#tabs button.center .pill {
+  width: 46px; height: 32px; border-radius: 12px; display: flex; align-items: center; justify-content: center;
+  background: var(--card2); transition: background .2s;
+}
+#tabs button.center.on .pill { background: var(--accent-dim); }
+.ring-hit { pointer-events: auto; cursor: pointer; border-radius: 50%; width: 150px; height: 150px; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.ring-hit:active { transform: scale(.97); }
+.verse { font-family: "New York", "Iowan Old Style", Georgia, serif; font-size: 17px; line-height: 1.5; color: #e5e5ea; }
+.verse-ref { font-size: 12.5px; color: var(--muted); font-weight: 600; margin-top: 8px; }
+.morning-sec { margin-bottom: 18px; }
+.unit-seg { display: inline-flex; }
+.drink-row .k { color: #7dd3fc; }
+.photo-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.photo-grid button { aspect-ratio: 3 / 4; border-radius: 12px; overflow: hidden; background: var(--card2); position: relative; }
+.photo-grid img, .cmp img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.photo-grid .lab { position: absolute; left: 6px; bottom: 6px; font-size: 11px; font-weight: 700; background: rgba(0,0,0,.6); padding: 2px 6px; border-radius: 6px; }
+.cmp { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.cmp .ph { aspect-ratio: 3 / 4; border-radius: 14px; overflow: hidden; background: var(--card2); display: flex; align-items: center; justify-content: center; color: var(--dim); font-size: 13px; }
+.slider-cmp { position: relative; aspect-ratio: 3 / 4; border-radius: 16px; overflow: hidden; background: var(--card2); touch-action: none; }
+.slider-cmp img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.slider-cmp .top { clip-path: inset(0 50% 0 0); }
+.slider-cmp .handle { position: absolute; top: 0; bottom: 0; width: 2px; background: #fff; left: 50%; box-shadow: 0 0 8px rgba(0,0,0,.6); }
+.slider-cmp .tag { position: absolute; top: 8px; font-size: 11px; font-weight: 700; background: rgba(0,0,0,.6); padding: 2px 7px; border-radius: 6px; }
+.player { text-align: center; padding: 10px 0 4px; }
+.player .step-t { font-size: 22px; font-weight: 700; line-height: 1.35; min-height: 90px; display: flex; align-items: center; justify-content: center; padding: 0 6px; }
+.player .clock { font-size: 64px; font-weight: 800; letter-spacing: -.03em; font-variant-numeric: tabular-nums; margin: 14px 0 4px; }
+.step-edit { background: var(--card2); border-radius: 14px; padding: 10px; margin-bottom: 8px; }
+.step-edit textarea { min-height: 60px; }
