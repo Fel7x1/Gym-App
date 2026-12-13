@@ -94,7 +94,7 @@ function reviewCard() {
     h('div', { class: 'section-t' }, 'Wochenrückblick'),
     reviewNav(st.week, (v) => { st.week = v; refresh(); }),
     h('div', { class: 'card', style: { padding: '8px 14px 4px' } }, reviewTable(st.week)),
-    h('div', { class: 'xs muted mb', style: { margin: '-4px 4px 12px' } }, 'Grün = besser als die Vorwoche, Gelb = schlechter.'));
+    h('div', { class: 'xs muted mb', style: { margin: '-4px 4px 12px' } }, 'Δ grün = besser als die Vorwoche, gelb = schlechter. Wert grün = Ziel erreicht. Ernährung, Schlaf und Schritte als Ø pro Tag.'));
 }
 
 function tipsCard() {

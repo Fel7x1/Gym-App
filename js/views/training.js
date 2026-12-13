@@ -297,10 +297,11 @@ function saveSet(act, e, s) {
 
 function editDoneSet(act, e, s) {
   const copy = structuredClone(s);
-  const sh = sheet(s.wu ? 'Aufwärmsatz' : 'Satz bearbeiten', () => h('div', null,
+  const sh = sheet('Satz bearbeiten', () => h('div', null,
     isUni(e.ex) && !s.wu ? h('div', { class: 'mb' }, seg([{ value: false, label: 'Beide gleich' }, { value: true, label: 'Links / Rechts' }], !!e.lr, (v) => { e.lr = v; ensureLR(copy); sh.refresh(); })) : null,
     setEditor(e, copy),
-    s.wu ? null : rirChips(e, copy, () => sh.refresh()),
+    copy.wu ? null : rirChips(e, copy, () => sh.refresh()),
+    h('div', { class: 'mt' }, toggleRow('Aufwärmsatz', !!copy.wu, (on) => { copy.wu = on; if (on) { copy.rir = null; copy.pr = false; } sh.refresh(); }, 'Zählt nicht als Arbeitssatz und nicht für Rekorde')),
     h('button', { class: 'btn primary block mt', onclick: () => {
       if (isUni(e.ex) && !copy.wu) { if (!e.lr) { copy.L = { w: copy.w, r: copy.r }; copy.R = { w: copy.w, r: copy.r }; } normUni(copy); }
       Object.assign(s, copy); save(act); sh.close(); refresh();

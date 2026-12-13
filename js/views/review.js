@@ -13,19 +13,27 @@ import { render, go } from '../router.js';
  */
 function rows() {
   const t = targets(), l = lifestyle();
+  const nd = (s) => s.dates.length;
+  const T = (v) => fmt(v) + ' T.';
   return [
+    { k: 'logged', label: 'Tage erfasst', get: (s) => s.loggedDays, f: (v) => fmt(v) + ' / 7', fp: (v) => fmt(v), fd: (d) => fmt(d), dir: 'up', target: 7, eps: 0.5, always: true, ok: (v, s) => v >= nd(s) - 1 },
     { k: 'weight', label: 'Gewicht', get: (s) => s.weightAvg, f: (v) => fmtMax(v, 1) + ' kg', fp: (v) => fmtMax(v, 1), fd: (d) => fmtMax(d, 1) + ' kg', dir: 'weight', eps: 0.05 },
-    { k: 'kcal', label: 'Kalorien', get: (s) => s.kcal, f: (v) => fmt(v), fp: (v) => fmt(v), fd: (d) => fmt(d), dir: 'target', target: t.kcal, eps: 30 },
-    { k: 'p', label: 'Eiweiß', get: (s) => s.p, f: (v) => fmt(v) + ' g', fp: (v) => fmt(v), fd: (d) => fmt(d) + ' g', dir: 'up', target: t.p, eps: 2 },
-    { k: 'fib', label: 'Ballaststoffe', get: (s) => s.fib, f: (v) => fmt(v) + ' g', fp: (v) => fmt(v), fd: (d) => fmt(d) + ' g', dir: 'up', target: fiberTarget(), eps: 1 },
-    { k: 'water', label: 'Wasser', get: (s) => s.water && s.water / 1000, f: (v) => fmtMax(v, 1) + ' l', fp: (v) => fmtMax(v, 1), fd: (d) => fmtMax(d, 1) + ' l', dir: 'up', target: t.water / 1000, eps: 0.05 },
-    { k: 'sleep', label: 'Schlaf', get: (s) => s.sleep, f: (v) => fmtMax(v, 1) + ' h', fp: (v) => fmtMax(v, 1), fd: (d) => fmtMax(d, 1) + ' h', dir: 'up', target: l.sleepGoal + 0.5, eps: 0.1 },
-    { k: 'steps', label: 'Schritte', get: (s) => s.steps, f: (v) => fmt(v), fp: (v) => fmt(v), fd: (d) => fmt(d), dir: 'up', target: stepsGoal() * 1.3, eps: 150 },
+    { k: 'kcal', label: 'Kalorien', goal: `Ziel ${fmt(t.kcal)}`, get: (s) => s.kcal, f: (v) => fmt(v), fp: (v) => fmt(v), fd: (d) => fmt(d), dir: 'target', target: t.kcal, eps: 30, ok: (v) => Math.abs(v - t.kcal) <= t.kcal * 0.08 },
+    { k: 'p', label: 'Eiweiß', goal: `Ziel ${fmt(t.p)} g`, get: (s) => s.p, f: (v) => fmt(v) + ' g', fp: (v) => fmt(v), fd: (d) => fmt(d) + ' g', dir: 'up', target: t.p, eps: 2, ok: (v) => v >= t.p * 0.95 },
+    { k: 'fib', label: 'Ballaststoffe', goal: `Ziel ${fmt(fiberTarget())} g`, get: (s) => s.fib, f: (v) => fmt(v) + ' g', fp: (v) => fmt(v), fd: (d) => fmt(d) + ' g', dir: 'up', target: fiberTarget(), eps: 1, ok: (v) => v >= fiberTarget() * 0.9 },
+    { k: 'water', label: 'Wasser', goal: `Ziel ${fmtMax(t.water / 1000, 1)} l`, get: (s) => s.water && s.water / 1000, f: (v) => fmtMax(v, 1) + ' l', fp: (v) => fmtMax(v, 1), fd: (d) => fmtMax(d, 1) + ' l', dir: 'up', target: t.water / 1000, eps: 0.05, ok: (v) => v >= (t.water / 1000) * 0.9 },
+    { k: 'sleep', label: 'Schlaf', goal: `Ziel ${fmtMax(l.sleepGoal, 1)} h`, get: (s) => s.sleep, f: (v) => fmtMax(v, 1) + ' h', fp: (v) => fmtMax(v, 1), fd: (d) => fmtMax(d, 1) + ' h', dir: 'up', target: l.sleepGoal + 0.5, eps: 0.1, ok: (v) => v >= l.sleepGoal - 0.25 },
+    { k: 'steps', label: 'Schritte', goal: `Ziel ${fmt(stepsGoal())}`, get: (s) => s.steps, f: (v) => fmt(v), fp: (v) => fmt(v), fd: (d) => fmt(d), dir: 'up', target: stepsGoal() * 1.3, eps: 150, ok: (v) => v >= stepsGoal() * 0.95 },
     { k: 'workouts', label: 'Trainings', get: (s) => s.workouts, f: (v) => fmt(v), fp: (v) => fmt(v), fd: (d) => fmt(d), dir: 'none', always: true },
     { k: 'sets', label: 'Harte Sätze', get: (s) => s.sets, f: (v) => fmt(v), fp: (v) => fmt(v), fd: (d) => fmt(d), dir: 'none', always: true },
-    { k: 'cardio', label: 'Cardio', get: (s) => s.cardio, f: (v) => fmt(v) + '×', fp: (v) => fmt(v), fd: (d) => fmt(d), dir: 'none', always: true },
+    { k: 'cardio', label: 'Cardio', goal: `Ziel ${fmt(l.cardioPerWeek)}× pro Woche`, get: (s) => s.cardio, f: (v) => fmt(v) + '×', fp: (v) => fmt(v), fd: (d) => fmt(d), dir: 'none', always: true, ok: (v, s) => v >= l.cardioPerWeek || nd(s) < 7 },
+    { k: 'light', label: 'Morgenlicht', get: (s) => s.light, f: T, fp: (v) => fmt(v), fd: (d) => fmt(d), dir: 'up', target: 7, eps: 0.5, always: true, ok: (v, s) => v >= Math.round(nd(s) * 0.7) },
+    { k: 'supp', label: 'Supplements komplett', get: (s) => s.suppDays, f: T, fp: (v) => fmt(v), fd: (d) => fmt(d), dir: 'up', target: 7, eps: 0.5, always: true, ok: (v, s) => v >= nd(s) - 1 },
     { k: 'social', label: 'Social Media', get: (s) => s.social, f: (v) => fmt(v) + ' Min.', fp: (v) => fmt(v), fd: (d) => fmt(d) + ' Min.', dir: 'down', eps: 5 },
-    { k: 'lateCaf', label: 'Koffein spät', get: (s) => s.lateCaf, f: (v) => fmt(v) + ' T.', fp: (v) => fmt(v), fd: (d) => fmt(d), dir: 'down', eps: 0.5, always: true },
+    { k: 'lateCaf', label: 'Koffein nach Cutoff', get: (s) => s.lateCaf, f: T, fp: (v) => fmt(v), fd: (d) => fmt(d), dir: 'down', eps: 0.5, always: true, ok: (v) => v === 0 },
+    { k: 'energy', label: 'Energie', goal: '1–5, Tages-Check', get: (s) => s.energy, f: (v) => fmtMax(v, 1), fp: (v) => fmtMax(v, 1), fd: (d) => fmtMax(d, 1), dir: 'up', eps: 0.15 },
+    { k: 'mood', label: 'Stimmung', get: (s) => s.mood, f: (v) => fmtMax(v, 1), fp: (v) => fmtMax(v, 1), fd: (d) => fmtMax(d, 1), dir: 'up', eps: 0.15 },
+    { k: 'stress', label: 'Stress', get: (s) => s.stress, f: (v) => fmtMax(v, 1), fp: (v) => fmtMax(v, 1), fd: (d) => fmtMax(d, 1), dir: 'down', eps: 0.15 },
   ];
 }
 
@@ -66,13 +74,13 @@ export function reviewTable(off = 0) {
     if (!has(va) && !has(vb)) return null;
     const d = has(va) && has(vb) ? va - vb : null;
     return h('tr', null,
-      h('th', { scope: 'row' }, r.label),
-      h('td', { class: 'v' }, has(va) ? r.f(va) : '–'),
+      h('th', { scope: 'row' }, r.label, r.goal ? h('small', null, r.goal) : null),
+      h('td', { class: 'v' + (r.ok && has(va) ? (r.ok(va, a) ? ' ok' : ' low') : '') }, has(va) ? r.f(va) : '–'),
       h('td', { class: 'p' }, has(vb) ? r.fp(vb) : '–'),
       h('td', { class: 'd ' + (d == null ? 'muted' : deltaClass(r, va, vb)) }, d == null ? '–' : sign(d, r.fd(Math.abs(d)))));
   }).filter(Boolean);
   return h('table', { class: 'wt' },
-    h('thead', null, h('tr', null, h('th', { scope: 'col' }, 'Ø pro Tag'), h('th', { scope: 'col', class: 'v' }, head[0]), h('th', { scope: 'col', class: 'p' }, head[1]), h('th', { scope: 'col', class: 'd' }, 'Δ'))),
+    h('thead', null, h('tr', null, h('th', { scope: 'col' }, 'Woche'), h('th', { scope: 'col', class: 'v' }, head[0]), h('th', { scope: 'col', class: 'p' }, head[1]), h('th', { scope: 'col', class: 'd' }, 'Δ'))),
     h('tbody', null, body));
 }
 
@@ -110,7 +118,7 @@ export function openReview(off = reviewDue()?.off ?? 0) {
       h('div', { class: 'card', style: { padding: '8px 14px 4px' } }, reviewTable(cur)),
       tp.length && cur >= -1 ? h('div', { class: 'card' }, h('h3', { class: 'h3 mb' }, 'Für nächste Woche'),
         tp.map((t) => h('div', { class: 'row', style: { alignItems: 'flex-start', padding: '7px 0' } }, h('span', { class: 'muted', style: { marginTop: '1px' } }, icon(t.e)), h('div', { class: 'small', style: { color: '#d1d1d6' } }, t.t)))) : null,
-      h('div', { class: 'xs muted mb' }, 'Grün = besser als die Vorwoche, Gelb = schlechter. Wochen laufen von Montag bis Sonntag.'),
+      h('div', { class: 'xs muted mb' }, 'Δ grün = besser als die Vorwoche, gelb = schlechter. Wert grün = Ziel erreicht. Ernährung, Schlaf und Schritte als Ø pro Tag, Wochen Mo–So.'),
       h('button', { class: 'btn block', onclick: () => { s.close(); go('fortschritt'); } }, icon('chart'), 'Mehr im Fortschritt'));
   }, { onClose: () => render() });
   return s;

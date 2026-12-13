@@ -18,7 +18,7 @@ import { sleepPage, caffeinePage, supplementsPage } from './views/lifestyle.js';
 import { shoppingView } from './views/shopping.js';
 import { bloodView, measuresView } from './views/health.js';
 
-window.APP_VERSION = '1.2.0';
+window.APP_VERSION = '1.2.1';
 
 route('heute', () => ({ ...todayHeader(), node: todayView() }));
 route('ernaehrung', nutritionView);

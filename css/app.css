@@ -543,3 +543,15 @@ select { background-image: linear-gradient(45deg, transparent 50%, var(--muted) 
 .wt td.d.acc { color: var(--accent); } .wt td.d.yellow { color: var(--yellow); } .wt td.d.muted { color: var(--muted); }
 .ev-app { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; font-size: 16px; }
 .ev-app input { width: 96px; text-align: right; flex: none; }
+/* 1.2.1 */
+.wt th[scope=row] small { display: block; font-size: 11px; color: var(--dim); font-weight: 600; margin-top: 1px; }
+.wt td.v.ok { color: var(--accent); } .wt td.v.low { color: var(--yellow); }
+.wt-legend { font-size: 11.5px; color: var(--muted); margin-top: 8px; }
+.mm-bar { display: flex; }
+.mm-bar i { border-radius: 0; flex: none; }
+.nut-legend .lt { color: var(--dim); }
+.nut-legend button { gap: 6px; }
+.nut-legend .ln { font-size: 12.5px; }
+.nut-legend .lv { font-size: 11.5px; }
+.nut-top { gap: 12px; }
+.mm-bar { gap: 1px; }

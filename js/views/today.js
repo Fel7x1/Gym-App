@@ -52,12 +52,15 @@ function nutritionCard(date) {
   const remain = t.kcal - tot.kcal;
   const openMeal = (m) => (m.drinks ? go('ernaehrung') : openMealDetail(date, m.id));
   const toNutrition = () => { haptic(); go('ernaehrung'); };
-  const macro = (label, v, target) => {
-    const pct = target ? (v / target) * 100 : 0;
+  // Makro-Balken nach Mahlzeit-Farben aufgeteilt (wie viel kommt aus welcher Mahlzeit)
+  const macro = (label, key, target) => {
+    const v = tot[key] || 0;
+    const scale = Math.max(target || 0, v) || 1;
+    const over = target && v > target * 1.15;
     return h('div', { class: 'mm' },
       h('div', { class: 'mm-l' }, label),
-      h('div', { class: 'mm-v' }, fmt(v), h('span', null, ` / ${fmt(target)} g`)),
-      h('div', { class: 'mm-bar' }, h('i', { style: { width: Math.min(100, pct) + '%', background: pct > 115 ? 'var(--yellow)' : 'var(--accent)' } })));
+      h('div', { class: 'mm-v' + (over ? ' yellow' : '') }, fmt(v), h('span', null, ` / ${fmt(target)} g`)),
+      h('div', { class: 'mm-bar' }, perMeal.filter(({ t: mt }) => mt[key] > 0).map(({ m, t: mt }) => h('i', { style: { width: (mt[key] / scale) * 100 + '%', background: m.color } }))));
   };
   return h('section', { class: 'card nut-card' },
     h('div', { class: 'nut-top' },
@@ -74,12 +77,12 @@ function nutritionCard(date) {
         h('div', { class: 'nut-legend' }, perMeal.map(({ m, t: mt }) => h('button', { onclick: () => { haptic(); openMeal(m); } },
           h('span', { class: 'dot', style: { background: m.color } }),
           h('span', { class: 'ln' }, m.name),
-          h('span', { class: 'lv' }, mt.kcal > 0 ? fmt(mt.kcal) : m.drinks ? '' : '–')))))),
+          h('span', { class: 'lv' }, m.drinks ? fmt(mt.kcal) : [fmt(mt.kcal), h('span', { class: 'lt' }, ' / ' + fmt(mealTarget(m).kcal))])))))),
     h('button', { class: 'mm-grid', 'aria-label': 'Makros – zur Ernährung', onclick: toNutrition },
-      macro('Eiweiß', tot.p, t.p),
-      macro('Kohlenh.', tot.c, t.c),
-      macro('Fett', tot.f, t.f),
-      macro('Ballastst.', tot.fib, fiberTarget())));
+      macro('Eiweiß', 'p', t.p),
+      macro('Kohlenh.', 'c', t.c),
+      macro('Fett', 'f', t.f),
+      macro('Ballastst.', 'fib', fiberTarget())));
 }
 
 /* ---------- 4 kleine Kacheln ---------- */
@@ -94,7 +97,7 @@ function tilesRow(date) {
     h('span', { class: 'mu' }, unit));
   return h('div', { class: 'mini-grid' },
     mini('scale', 'var(--muted)', d.weight ? fmtMax(d.weight, 1) : '–', d.weight ? 'kg' : 'Gewicht', 'Gewicht eintragen', () => openWeight(date)),
-    mini('moon', 'var(--muted)', d.sleep?.h ? fmtMax(d.sleep.h, 1) : '–', 'h Schlaf', 'Schlaf eintragen', () => openSleep(date)),
+    mini('moon', 'var(--muted)', d.sleep?.h ? fmtMax(d.sleep.h, 1) : '–', d.sleep?.h && d.sleep.q ? 'h · ' + '★'.repeat(d.sleep.q) : 'h Schlaf', 'Schlaf eintragen', () => openSleep(date)),
     mini(cardioSteps(d) ? 'run' : 'steps', 'var(--muted)', steps ? fmt(steps) : '–', steps && steps >= stepsGoal() ? 'Ziel erreicht' : `/ ${fmt(stepsGoal())}`, 'Schritte eintragen', () => openSteps(date)),
     mini('drop', 'var(--blue)', fmtMax(water / 1000, 1), `/ ${fmtMax(t.water / 1000, 1)} l`, 'Wasser eintragen', () => openWater(date)));
 }
