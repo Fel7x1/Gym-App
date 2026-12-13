@@ -42,7 +42,7 @@ export function openFoodPicker(opts = {}) {
   const s = sheet(opts.title || (drinkMode ? 'Getränk hinzufügen' : 'Lebensmittel hinzufügen'), () => {
     drawResults();
     return h('div', null,
-      !opts.onPick ? h('div', { class: 'mb' }, chips(drinkMode ? [{ value: DRINK_MEAL, label: '🥤 Getränke' }, ...meals().map((m) => ({ value: m.id, label: m.name }))] : [...meals().map((m) => ({ value: m.id, label: m.name })), { value: DRINK_MEAL, label: '🥤 Getränke' }], st.meal, (v) => { st.meal = v; s.refresh(); })) : null,
+      !opts.onPick ? h('div', { class: 'mb' }, chips(drinkMode ? [{ value: DRINK_MEAL, label: 'Getränke' }, ...meals().map((m) => ({ value: m.id, label: m.name }))] : [...meals().map((m) => ({ value: m.id, label: m.name })), { value: DRINK_MEAL, label: 'Getränke' }], st.meal, (v) => { st.meal = v; s.refresh(); })) : null,
       h('div', { class: 'row mb' }, searchInput,
         h('button', { class: 'icon-btn acc', style: { width: '50px', height: '50px', borderRadius: '14px' }, 'aria-label': 'Barcode scannen', onclick: scan }, icon('scan'))),
       results);
@@ -64,7 +64,7 @@ export function openFoodPicker(opts = {}) {
       bls = blsFoods().filter((f) => words.every((w) => f._n.includes(w))).sort(rank).slice(0, 40);
     }
     const tabs = [
-      { value: 'recent', label: 'Zuletzt' }, { value: 'drinks', label: 'Getränke' }, { value: 'fav', label: 'Favoriten' }, { value: 'recipes', label: 'Rezepte' },
+      { value: 'recent', label: 'Zuletzt' }, { value: 'drinks', label: 'Getränke' }, { value: 'fav', label: 'Vorlagen' }, { value: 'recipes', label: 'Rezepte' },
       { value: 'own', label: 'Eigene' }, { value: 'all', label: 'Alle' },
     ];
     return h('div', null,
@@ -84,7 +84,7 @@ export function openFoodPicker(opts = {}) {
   function tabContent() {
     if (st.tab === 'recent') {
       const r = recentFoods();
-      if (!r.length) return empty('🥗', 'Noch nichts erfasst. Suche oben oder scanne einen Barcode.');
+      if (!r.length) return empty('bowl', 'Noch nichts erfasst. Suche oben oder scanne einen Barcode.');
       return h('div', null, r.map(({ food, g }) => foodRow(food, () => amount(food, g), g)));
     }
     if (st.tab === 'drinks') {
@@ -97,24 +97,25 @@ export function openFoodPicker(opts = {}) {
     }
     if (st.tab === 'fav') {
       const t = all('templates');
-      if (!t.length) return empty('⭐', 'Speichere eine Mahlzeit als Favorit (in der Mahlzeit-Ansicht), um sie hier mit einem Tipp hinzuzufügen.');
+      if (!t.length) return h('div', null, empty('layers', 'Speichere eine Mahlzeit als Vorlage (in der Mahlzeit-Ansicht) oder lege eine neue an.'),
+        h('button', { class: 'btn block', onclick: () => editTemplate(null, () => s.refresh()) }, icon('plus'), 'Neue Vorlage'));
       return h('div', null, t.map((tp) => h('button', { class: 'food-row', onclick: () => {
         if (opts.onPick) tp.items.forEach((i) => opts.onPick(i.food, i.g));
-        else { tp.items.forEach((i) => logFood(date, st.meal, i.food, i.g)); toast(`${tp.name} hinzugefügt`); refreshAll(); }
+        else { applyTemplate(tp, date, st.meal); toast(`${tp.name} hinzugefügt`); }
         haptic('success'); s.close();
       } },
-        h('div', { class: 'grow' }, h('div', { class: 'n' }, '⭐ ' + tp.name), h('div', { class: 'm' }, tp.items.map((i) => i.food.name).join(', '))),
+        h('div', { class: 'grow' }, h('div', { class: 'n' }, tp.name), h('div', { class: 'm ellipsis' }, tp.items.map((i) => i.food.name).join(', '))),
         h('div', { class: 'k' }, fmt(sum(tp.items, (i) => kcalOf(i.food, i.g))) + ' kcal'))));
     }
     if (st.tab === 'recipes') {
       const rs = all('recipes');
       return h('div', null,
-        rs.length ? rs.map((r) => { const f = recipeAsFood(r); return foodRow(f, () => amount(f, f.portions[0].g)); }) : empty('🍲', 'Noch keine Rezepte.'),
+        rs.length ? rs.map((r) => { const f = recipeAsFood(r); return foodRow(f, () => amount(f, f.portions[0].g)); }) : empty('bowl', 'Noch keine Rezepte.'),
         h('button', { class: 'btn block mt', onclick: () => editRecipe(null, () => s.refresh()) }, icon('plus'), 'Rezept anlegen'));
     }
     if (st.tab === 'own') {
       const own = all('foods').sort((a, b) => a.name.localeCompare(b.name, 'de'));
-      return own.length ? h('div', null, own.map((f) => foodRow(f, () => amount(f)))) : empty('📝', 'Eigene und gescannte Lebensmittel erscheinen hier.');
+      return own.length ? h('div', null, own.map((f) => foodRow(f, () => amount(f)))) : empty('note', 'Eigene und gescannte Lebensmittel erscheinen hier.');
     }
     return h('div', null, allFoods().sort((a, b) => a.name.localeCompare(b.name, 'de')).map((f) => foodRow(f, () => amount(f))),
       h('div', { class: 'xs muted mt center' }, 'Über 7.000 weitere Lebensmittel aus dem Bundeslebensmittelschlüssel findest du über die Suche.'));
@@ -154,8 +155,8 @@ function foodRow(f, onclick, g) {
   const u = unitOf(f);
   return h('button', { class: 'food-row' + (u === 'ml' ? ' drink-row' : ''), onclick },
     h('div', { class: 'grow' },
-      h('div', { class: 'n ellipsis' }, u === 'ml' ? '🥤 ' : '', f.name, f.tags?.includes('processed') ? h('span', { class: 'badge y', style: { marginLeft: '6px' } }, 'verarbeitet') : null),
-      h('div', { class: 'm ellipsis' }, [f.brand, `${fmt(p.kcal)} kcal`, `E ${fmtMax(p.p)}`, `K ${fmtMax(p.c)}`, `F ${fmtMax(p.f)}`, p.caf ? `☕ ${fmt(p.caf)} mg` : null].filter(Boolean).join(' · ') + ` /100 ${u}`)),
+      h('div', { class: 'n ellipsis' }, u === 'ml' ? h('span', { class: 'inl-ico drink' }, icon('glass')) : null, f.name, f.tags?.includes('processed') ? h('span', { class: 'badge y', style: { marginLeft: '6px' } }, 'verarbeitet') : null),
+      h('div', { class: 'm ellipsis' }, [f.brand, `${fmt(p.kcal)} kcal`, `E ${fmtMax(p.p)}`, `K ${fmtMax(p.c)}`, `F ${fmtMax(p.f)}`, p.caf ? `Koffein ${fmt(p.caf)} mg` : null].filter(Boolean).join(' · ') + ` /100 ${u}`)),
     g ? h('div', { class: 'k muted small' }, fmt(g) + ' ' + u) : h('span', { class: 'chev' }, icon('plus')));
 }
 export { foodRow };
@@ -293,13 +294,13 @@ export function openMealDetail(date, mealId) {
     const natural = Math.max(0, t.sug - t.free);
     return h('div', null,
       h('div', { class: 'row', style: { alignItems: 'center', gap: '16px' } },
-        donut([{ value: kP, color: 'var(--accent)' }, { value: kC, color: '#64b5ff' }, { value: kF, color: '#ffd166' }], Math.max(tg.kcal, kP + kC + kF), {
+        donut([{ value: kP, color: 'var(--accent)' }, { value: kC, color: '#64b5ff' }, { value: kF, color: 'var(--fat)' }], Math.max(tg.kcal, kP + kC + kF), {
           size: 140, stroke: 14, center: h('div', { class: 'center' }, h('div', { class: 'mid' }, fmt(t.kcal)), h('div', { class: 'xs muted' }, `/ ${fmt(tg.kcal)} kcal`)),
         }),
         h('div', { class: 'grow col', style: { gap: '6px' } },
           legendDot('var(--accent)', 'Eiweiß', t.p, tg.p),
           legendDot('#64b5ff', 'Kohlenhydrate', t.c, tg.c),
-          legendDot('#ffd166', 'Fett', t.f, tg.f),
+          legendDot('var(--fat)', 'Fett', t.f, tg.f),
           legendDot('#5ee6b544', 'Ballaststoffe', t.fib, tg.fib))),
       h('div', { class: 'card mt' },
         h('div', { class: 'card-h' }, h('h3', null, 'Lebensmittel'), h('button', { class: 'plain-btn', onclick: () => openFoodPicker({ date, meal: mealId }) }, '+ Hinzufügen')),
@@ -333,7 +334,8 @@ export function openMealDetail(date, mealId) {
           microList(t, { compact: true }))) : null,
       h('div', { class: 'grid2 mt' },
         h('button', { class: 'btn', onclick: () => copyMealFromYesterday(date, mealId, s) }, icon('copy'), 'Wie gestern'),
-        h('button', { class: 'btn', disabled: !es.length, onclick: () => saveTemplate(es, meal) }, icon('star'), 'Als Favorit')),
+        h('button', { class: 'btn', disabled: !es.length, onclick: () => saveTemplate(es, meal) }, icon('layers'), 'Als Vorlage')),
+      mealTemplates(mealId).length ? h('div', { class: 'chips mt', style: { flexWrap: 'wrap' } }, mealTemplates(mealId).map((t) => h('button', { class: 'chip', onclick: () => { applyTemplate(t, date, mealId); haptic('success'); toast(`${t.name} hinzugefügt`); s.refresh(); } }, '+ ' + t.name))) : null,
       h('button', { class: 'btn primary block mt', onclick: () => openFoodPicker({ date, meal: mealId }) }, icon('plus'), 'Hinzufügen'));
   });
   return s;
@@ -350,7 +352,7 @@ function preWorkoutCheck(t) {
     ['Ballaststoffe ≤ 8 g', t.fib <= 8, fmtMax(t.fib) + ' g'],
   ];
   return h('div', { class: 'card' }, h('div', { class: 'card-h' }, h('h3', null, 'Pre-Workout-Check'), badge(`${items.filter((i) => i[1]).length}/4`, items.every((i) => i[1]) ? 'g' : 'y')),
-    items.map(([l, ok, v]) => h('div', { class: 'kv' }, h('span', null, (ok ? '✅ ' : '⚠️ ') + l), h('span', { class: 'v' }, v))),
+    items.map(([l, ok, v]) => h('div', { class: 'kv' }, h('span', { class: 'row', style: { gap: '8px' } }, h('span', { class: 'inl-ico ' + (ok ? 'acc' : 'yellow') }, icon(ok ? 'checkCircle' : 'alert')), l), h('span', { class: 'v' }, v))),
     h('div', { class: 'xs muted mt-s' }, 'Ideal 1–3 Stunden vor dem Training.'));
 }
 function copyMealFromYesterday(date, mealId, s) {
@@ -360,10 +362,52 @@ function copyMealFromYesterday(date, mealId, s) {
   haptic('success'); toast(`${y.length} Einträge übernommen`); refreshAll(); s.refresh();
 }
 function saveTemplate(es, meal) {
-  formSheet('Als Favorit speichern', [{ key: 'name', label: 'Name', value: meal.name + ' Standard' }], (v) => {
-    put('templates', { name: v.name || meal.name, items: es.map((e) => ({ food: e.food, g: e.g })) });
-    toast('Favorit gespeichert');
+  formSheet('Als Vorlage speichern', [{ key: 'name', label: 'Name', value: meal.name + ' Standard' }], (v) => {
+    put('templates', { name: v.name || meal.name, meal: meal.id, items: es.map((e) => ({ food: e.food, g: e.g })) });
+    toast('Vorlage gespeichert'); refreshAll();
   });
+}
+
+/* ---------- Vorlagen ---------- */
+/** Vorlagen für eine Mahlzeit (eigene zuerst, dann die ohne feste Mahlzeit) */
+export function mealTemplates(mealId) {
+  const t = all('templates');
+  return [...t.filter((x) => x.meal === mealId), ...t.filter((x) => !x.meal)];
+}
+/** Vorlage eintragen */
+export function applyTemplate(tp, date, mealId) {
+  tp.items.forEach((i) => logFood(date, mealId || tp.meal, i.food, i.g));
+  refreshAll();
+}
+/** Mahlzeit von gestern übernehmen (ohne Sheet) */
+export function copyMealYesterday(date, mealId) {
+  const y = mealEntries(addDays(date, -1), mealId);
+  if (!y.length) { toast('Gestern war diese Mahlzeit leer'); return 0; }
+  y.forEach((e) => logFood(date, mealId, e.food, e.g));
+  haptic('success'); toast(`${y.length} Einträge von gestern übernommen`); refreshAll();
+  return y.length;
+}
+export function editTemplate(existing, after) {
+  const t = existing ? structuredClone(existing) : { name: '', meal: meals()[0]?.id, items: [] };
+  const s = sheet(existing ? 'Vorlage bearbeiten' : 'Neue Vorlage', () => {
+    const tot = totals(t.items);
+    return h('div', null,
+      h('label', { class: 'field' }, h('span', null, 'Name'), h('input', { value: t.name, placeholder: 'z. B. Frühstück Standard', oninput: (e) => (t.name = e.target.value) })),
+      h('div', { class: 'field' }, h('span', null, 'Gehört zu'), chips(meals().map((m) => ({ value: m.id, label: m.name })), t.meal, (v) => { t.meal = v; s.refresh(); })),
+      h('div', { class: 'section-t' }, 'Lebensmittel'),
+      t.items.length ? h('div', { class: 'card tight' }, t.items.map((it, i) => h('button', { class: 'food-row', onclick: () => openAmount(it.food, { g: it.g, addLabel: 'Übernehmen', onAdd: (gg) => { it.g = gg; s.refresh(); }, onDelete: () => { t.items.splice(i, 1); s.refresh(); } }) },
+        h('div', { class: 'grow' }, h('div', { class: 'n' }, it.food.name), h('div', { class: 'm' }, `${fmt(it.g)} ${unitOf(it.food)}`)),
+        h('div', { class: 'k' }, fmt(kcalOf(it.food, it.g)) + ' kcal')))) : h('div', { class: 'small muted mb' }, 'Noch keine Lebensmittel.'),
+      h('button', { class: 'btn block', onclick: () => openFoodPicker({ title: 'Zur Vorlage hinzufügen', onPick: (food, gg) => { t.items.push({ food: snapshot(food), g: gg }); s.refresh(); } }) }, icon('plus'), 'Lebensmittel hinzufügen'),
+      t.items.length ? h('div', { class: 'small muted mt center' }, `${fmt(tot.kcal)} kcal · ${fmtMax(tot.p)} g Eiweiß · ${fmtMax(tot.c)} g KH · ${fmtMax(tot.f)} g Fett`) : null,
+      h('button', { class: 'btn primary block mt', onclick: () => {
+        if (!t.name.trim() || !t.items.length) return toast('Name und Lebensmittel fehlen');
+        t.name = t.name.trim();
+        put('templates', t); haptic('success'); s.close(); after?.(); refreshAll();
+      } }, 'Vorlage speichern'),
+      existing ? h('button', { class: 'btn danger block mt', onclick: async () => { if (await confirmSheet(`„${t.name}“ löschen?`, { ok: 'Löschen', danger: true })) { del('templates', t.id); s.close(); after?.(); refreshAll(); } } }, 'Löschen') : null);
+  });
+  return s;
 }
 
 /** Ganzen Tag von gestern kopieren */
@@ -375,24 +419,27 @@ export function copyDayFromYesterday(date) {
 }
 
 export function manageTemplates() {
-  const s = sheet('Favoriten', () => {
+  const s = sheet('Vorlagen', () => {
     const t = all('templates');
-    return t.length ? h('div', { class: 'list' }, t.map((tp) => h('div', { class: 'li' },
-      h('div', { class: 'grow' }, h('div', { class: 't' }, tp.name), h('div', { class: 's' }, tp.items.map((i) => i.food.name).join(', '))),
-      h('button', { class: 'icon-btn', onclick: async () => { if (await confirmSheet(`„${tp.name}“ löschen?`, { ok: 'Löschen', danger: true })) { del('templates', tp.id); s.refresh(); } } }, icon('trash')))))
-      : empty('⭐', 'Noch keine Favoriten. Öffne eine Mahlzeit und tippe „Als Favorit“.');
+    return h('div', null,
+      h('p', { class: 'small muted mb' }, 'Vorlagen sind feste Mahlzeiten, die du mit einem Tipp einträgst – auf „Heute“ über den +-Knopf oder in der Mahlzeit.'),
+      t.length ? h('div', { class: 'list' }, t.map((tp) => h('button', { class: 'li', onclick: () => editTemplate(tp, () => s.refresh()) },
+        h('div', { class: 'grow' }, h('div', { class: 't' }, tp.name), h('div', { class: 's ellipsis' }, `${mealById(tp.meal)?.name || 'jede Mahlzeit'} · ${fmt(sum(tp.items, (i) => kcalOf(i.food, i.g)))} kcal · ${tp.items.map((i) => i.food.name).join(', ')}`)),
+        h('span', { class: 'chev' }, icon('chev')))))
+        : empty('layers', 'Noch keine Vorlagen. Öffne eine Mahlzeit und tippe „Als Vorlage“ – oder lege hier eine an.'),
+      h('button', { class: 'btn primary block', onclick: () => editTemplate(null, () => s.refresh()) }, icon('plus'), 'Neue Vorlage'));
   });
 }
 export function manageRecipes() {
   const s = sheet('Rezepte', () => h('div', null,
     all('recipes').length ? h('div', { class: 'list' }, all('recipes').map((r) => h('button', { class: 'li', onclick: () => editRecipe(r, () => s.refresh()) },
-      h('div', { class: 'grow' }, h('div', { class: 't' }, r.name), h('div', { class: 's' }, `${r.items.length} Zutaten · ${r.portions} Portionen`)), h('span', { class: 'chev' }, icon('chev'))))) : empty('🍲', 'Noch keine Rezepte.'),
+      h('div', { class: 'grow' }, h('div', { class: 't' }, r.name), h('div', { class: 's' }, `${r.items.length} Zutaten · ${r.portions} Portionen`)), h('span', { class: 'chev' }, icon('chev'))))) : empty('bowl', 'Noch keine Rezepte.'),
     h('button', { class: 'btn primary block', onclick: () => editRecipe(null, () => s.refresh()) }, icon('plus'), 'Neues Rezept')));
 }
 export function manageFoods() {
   const s = sheet('Eigene Lebensmittel', () => h('div', null,
     all('foods').length ? h('div', { class: 'list' }, all('foods').sort((a, b) => a.name.localeCompare(b.name, 'de')).map((f) => h('button', { class: 'li', onclick: () => editCustomFood(f, () => s.refresh()) },
-      h('div', { class: 'grow' }, h('div', { class: 't' }, f.name), h('div', { class: 's' }, (f.src === 'off' ? 'Open Food Facts · ' : '') + `${fmt(f.per.kcal)} kcal/100 g`)), h('span', { class: 'chev' }, icon('chev'))))) : empty('📝', 'Noch keine eigenen Lebensmittel.'),
+      h('div', { class: 'grow' }, h('div', { class: 't' }, f.name), h('div', { class: 's' }, (f.src === 'off' ? 'Open Food Facts · ' : '') + `${fmt(f.per.kcal)} kcal/100 g`)), h('span', { class: 'chev' }, icon('chev'))))) : empty('note', 'Noch keine eigenen Lebensmittel.'),
     h('button', { class: 'btn primary block', onclick: () => editCustomFood(null, () => s.refresh()) }, icon('plus'), 'Neues Lebensmittel')));
 }
 export { NUTRIENT_LABEL, profile };

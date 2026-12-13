@@ -15,6 +15,17 @@ export const profile = () => setting('profile', { sex: 'm', age: null, height: n
 export const targets = () => setting('targets', { kcal: 2500, p: 150, c: 300, f: 75, fib: 35, water: 3000, set: false });
 export const meals = () => setting('meals', DEFAULT_MEALS);
 export const mealById = (id) => meals().find((m) => m.id === id);
+/** Mahlzeit passend zur Uhrzeit (45 Min. vor der geplanten Zeit beginnt die nächste) */
+export function currentMealId(now = new Date()) {
+  const ms = meals();
+  const m = now.getHours() * 60 + now.getMinutes();
+  let best = ms[0];
+  for (const x of ms) {
+    const [hh, mm] = String(x.time || '0:0').split(':').map(Number);
+    if (hh * 60 + mm - 45 <= m) best = x;
+  }
+  return best?.id;
+}
 
 export function mealTarget(meal) {
   const t = targets();

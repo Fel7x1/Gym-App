@@ -66,7 +66,7 @@ export function bloodView() {
         return li({ title: m.label, sub: `${fmtDate(last.date, { day: 'numeric', month: 'short', year: 'numeric' })} · Ref. ${rangeText(m)}`,
           right: h('span', { class: 'row', style: { gap: '6px' } }, h('span', { class: 'dot ' + st }), h('b', { class: 'num' }, fmtMax(last.value, 2)), h('span', { class: 'xs muted' }, m.unit)),
           onclick: () => markerDetail(k) });
-      })) : empty('🩸', 'Noch keine Blutwerte. Trage deinen letzten Befund ein.'),
+      })) : empty('blood', 'Noch keine Blutwerte. Trage deinen letzten Befund ein.'),
       h('button', { class: 'btn primary block', onclick: () => addBlood() }, icon('plus'), 'Werte eintragen')),
   };
 }
@@ -124,7 +124,7 @@ export function measuresView() {
         MEASURES.filter(([k]) => last[k] != null).map(([k, l]) => {
           const d = first && first !== last && first[k] != null ? last[k] - first[k] : null;
           return h('div', { class: 'kv' }, h('span', null, l), h('span', { class: 'v' }, `${fmtMax(last[k], 1)} cm`, d != null ? h('span', { class: 'xs muted' }, `  (${d > 0 ? '+' : ''}${fmtMax(d, 1)})`) : null));
-        })) : empty('📏', 'Miss alle 2–4 Wochen morgens an denselben Stellen.'),
+        })) : empty('ruler', 'Miss alle 2–4 Wochen morgens an denselben Stellen.'),
       rows.length > 1 ? h('div', { class: 'card' }, h('div', { class: 'mb' }, chips(MEASURES.map(([k, l]) => ({ value: k, label: l })), mSel, (v) => { mSel = v; refresh(); })),
         lineChart([{ points: pts, color: 'var(--accent)', dots: true }], { unit: 'cm', dec: 1 })) : null,
       h('button', { class: 'btn primary block', onclick: addMeasure }, icon('plus'), 'Maße eintragen'),

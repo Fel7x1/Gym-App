@@ -1,7 +1,8 @@
 // Einkauf (3 Stufen), Vorrat, Meal-Prep-Checkliste, Reste-Timer.
-import { h, icon, haptic, formSheet, toast, seg, checkRow, confirmSheet, empty } from '../ui.js';
+import { h, icon, haptic, formSheet, toast, seg, checkRow, confirmSheet, empty, sheet, toggleRow } from '../ui.js';
 import { all, put, del, setting, setSetting } from '../db.js';
-import { todayStr, addDays, daysBetween, weekStart, relDay, uid, groupBy, fmtDate } from '../util.js';
+import { todayStr, addDays, daysBetween, weekStart, relDay, uid, groupBy, fmtDate, norm, fmt, fmtMax } from '../util.js';
+import { isDrink } from '../core/nutrition.js';
 import { DEFAULT_PREP } from '../data/info.js';
 import { render } from '../router.js';
 
@@ -49,8 +50,9 @@ function listTab() {
   const need = items.filter((i) => i.tier !== 'vorrat' || i.stock !== 'voll');
   const checked = need.filter((i) => i.checked).length;
   if (!items.length) {
-    return h('div', null, empty('🛒', 'Deine Einkaufsliste ist leer.'),
+    return h('div', null, empty('cart', 'Deine Einkaufsliste ist leer.'),
       h('button', { class: 'btn primary block mb', onclick: () => itemForm() }, icon('plus'), 'Artikel hinzufügen'),
+      h('button', { class: 'btn block mb', onclick: openFrequent }, icon('history'), 'Aus häufigen Lebensmitteln'),
       h('button', { class: 'btn block', onclick: () => { SEED.forEach(([name, tier, d]) => put('shopping', { name, tier, dept: DEPTS[d], checked: false, stock: tier === 'vorrat' ? 'voll' : null })); refresh(); } }, 'Beispielliste laden'));
   }
   return h('div', null,
@@ -60,6 +62,7 @@ function listTab() {
         for (const i of need.filter((x) => x.checked)) put('shopping', { ...i, checked: false, stock: i.tier === 'vorrat' ? 'voll' : i.stock });
         haptic('success'); toast('Einkauf abgeschlossen'); refresh();
       } }, `Fertig (${checked})`)),
+    h('button', { class: 'btn block mb', onclick: openFrequent }, icon('history'), 'Aus häufigen Lebensmitteln'),
     Object.entries(TIERS).map(([tier, label]) => {
       const list = need.filter((i) => i.tier === tier);
       if (!list.length) return null;
@@ -69,7 +72,7 @@ function listTab() {
           DEPTS.filter((d) => byDept[d]).map((d) => h('div', null,
             h('div', { class: 'xs muted bold', style: { marginTop: '10px' } }, d),
             byDept[d].sort((a, b) => a.name.localeCompare(b.name, 'de')).map((i) => h('div', { class: 'row' },
-              h('div', { class: 'grow' }, checkRow(i.name, i.checked, (on) => { put('shopping', { ...i, checked: on }); refresh(); }, i.tier === 'vorrat' ? (i.stock === 'leer' ? 'leer' : 'knapp') : null)),
+              h('div', { class: 'grow' }, checkRow(i.name, i.checked, (on) => { put('shopping', { ...i, checked: on }); refresh(); }, [i.tier === 'vorrat' ? (i.stock === 'leer' ? 'leer' : 'knapp') : null, i.note].filter(Boolean).join(' · ') || null)),
               h('button', { class: 'icon-btn', style: { width: '34px', height: '34px', background: 'transparent' }, onclick: () => itemForm(i) }, icon('edit'))))))));
     }));
 }
@@ -80,7 +83,7 @@ function pantryTab() {
     h('p', { class: 'small muted mb' }, 'Was knapp oder leer ist, landet automatisch auf der Einkaufsliste.'),
     items.length ? h('div', { class: 'list' }, items.map((i) => h('div', { class: 'li' },
       h('div', { class: 'grow' }, h('div', { class: 't' }, i.name), h('div', { class: 's' }, i.dept)),
-      h('div', { style: { width: '170px' } }, seg([{ value: 'voll', label: 'Voll' }, { value: 'knapp', label: 'Knapp' }, { value: 'leer', label: 'Leer' }], i.stock || 'voll', (v) => { put('shopping', { ...i, stock: v, checked: false }); refresh(); }))))) : empty('🥫', 'Noch kein Vorrat angelegt.'),
+      h('div', { style: { width: '170px' } }, seg([{ value: 'voll', label: 'Voll' }, { value: 'knapp', label: 'Knapp' }, { value: 'leer', label: 'Leer' }], i.stock || 'voll', (v) => { put('shopping', { ...i, stock: v, checked: false }); refresh(); }))))) : empty('box', 'Noch kein Vorrat angelegt.'),
     h('button', { class: 'btn primary block', onclick: () => itemForm({ name: '', tier: 'vorrat', dept: DEPTS[4] }) }, icon('plus'), 'Vorratsartikel'));
 }
 
@@ -108,16 +111,72 @@ function leftoversTab() {
     items.length ? h('div', { class: 'list' }, items.map((i) => {
       const left = daysBetween(today, i.until);
       return h('div', { class: 'li' },
-        h('div', { class: 'ico' }, '🥡'),
+        h('div', { class: 'ico', style: { color: 'var(--muted)' } }, icon('box')),
         h('div', { class: 'grow' }, h('div', { class: 't' }, i.name), h('div', { class: 's' }, `gekocht ${relDay(i.cooked)} · haltbar bis ${fmtDate(i.until)}`)),
         h('span', { class: 'badge ' + (left < 0 ? 'r' : left <= 1 ? 'y' : 'g') }, left < 0 ? 'abgelaufen' : left === 0 ? 'heute' : left === 1 ? 'morgen' : `${left} Tage`),
         h('button', { class: 'icon-btn', onclick: () => { del('leftovers', i.id); refresh(); } }, icon('check')));
-    })) : empty('🥡', 'Keine Reste im Kühlschrank.'),
+    })) : empty('box', 'Keine Reste im Kühlschrank.'),
     h('button', { class: 'btn primary block', onclick: () => formSheet('Reste eintragen', [
       { key: 'name', label: 'Was?', placeholder: 'z. B. Chili con Carne' },
       { key: 'cooked', label: 'Gekocht am', type: 'date', value: today },
       { key: 'days', label: 'Haltbar (Tage)', type: 'select', value: '3', options: [{ value: '1', label: '1 Tag' }, { value: '2', label: '2 Tage' }, { value: '3', label: '3 Tage' }, { value: '4', label: '4 Tage' }] },
     ], (v) => { if (!v.name.trim()) return false; put('leftovers', { name: v.name.trim(), cooked: v.cooked || today, until: addDays(v.cooked || today, Number(v.days)) }); refresh(); }) }, icon('plus'), 'Reste eintragen'));
+}
+
+/* ---------- Einkaufsliste aus häufigen Lebensmitteln ---------- */
+/** Abteilung und Stufe aus den Eigenschaften eines Lebensmittels raten */
+function guessDept(f) {
+  const t = f.tags || [];
+  if (isDrink(f)) return { dept: 'Getränke', tier: 'woche' };
+  if (t.includes('veg') || t.includes('fruit') || t.includes('berries')) return { dept: 'Obst & Gemüse', tier: 'frisch' };
+  if (t.includes('poultry') || t.includes('red') || t.includes('fish') || t.includes('sausage')) return { dept: 'Fleisch & Fisch', tier: 'frisch' };
+  if (t.includes('dairy') || t.includes('eggs') || t.includes('probiotic')) return { dept: 'Kühlregal', tier: 'frisch' };
+  if (t.includes('legumes')) return { dept: 'Konserven & Hülsenfrüchte', tier: 'woche' };
+  if (t.includes('nuts')) return { dept: 'Nüsse & Samen', tier: 'woche' };
+  if (t.includes('grain')) return { dept: 'Brot & Getreide', tier: 'woche' };
+  return { dept: 'Sonstiges', tier: 'woche' };
+}
+/** Häufigste Lebensmittel der letzten 4 Wochen mit Menge pro Woche */
+export function frequentFoods(days = 28) {
+  const from = addDays(todayStr(), -days + 1);
+  const map = new Map();
+  for (const e of all('log').filter((x) => x.date >= from)) {
+    const k = norm(e.food.name);
+    const cur = map.get(k) || { food: e.food, n: 0, g: 0, days: new Set() };
+    cur.n++; cur.g += e.g || 0; cur.days.add(e.date);
+    map.set(k, cur);
+  }
+  const weeks = days / 7;
+  return [...map.values()].filter((x) => x.days.size >= 2).sort((a, b) => b.days.size - a.days.size || b.g - a.g)
+    .map((x) => ({ ...x, perWeek: x.g / weeks, nDays: x.days.size }));
+}
+const fmtAmount = (g, ml) => (g >= 1000 ? `${fmtMax(g / 1000, 1)} ${ml ? 'l' : 'kg'}` : `${fmt(Math.round(g / 50) * 50 || g)} ${ml ? 'ml' : 'g'}`);
+function cleanName(n) { return n.replace(/\s*\((roh|gekocht|trocken|ungekocht|natur)\)\s*/gi, ' ').trim(); }
+
+export function openFrequent() {
+  const onList = new Set(all('shopping').map((i) => norm(i.name)));
+  const list = frequentFoods();
+  const pick = new Set(list.slice(0, 15).filter((x) => !onList.has(norm(cleanName(x.food.name)))).map((x) => x.food.name));
+  const s = sheet('Aus häufigen Lebensmitteln', () => h('div', null,
+    h('p', { class: 'small muted mb' }, 'Was du in den letzten 4 Wochen an mindestens 2 Tagen gegessen hast. Die Menge ist dein Schnitt pro Woche.'),
+    list.length ? h('div', { class: 'card tight' }, list.slice(0, 30).map((x) => {
+      const name = cleanName(x.food.name);
+      const has = onList.has(norm(name));
+      return toggleRow(name, pick.has(x.food.name), (on) => { if (on) pick.add(x.food.name); else pick.delete(x.food.name); s.refresh(); },
+        `${x.nDays} Tage · ≈ ${fmtAmount(x.perWeek, isDrink(x.food))} pro Woche${has ? ' · steht schon auf der Liste' : ''}`);
+    })) : empty('history', 'Noch zu wenig erfasst. Nach ein paar Tagen Ernährungstagebuch erscheinen hier Vorschläge.'),
+    list.length ? h('button', { class: 'btn primary block mt', disabled: !pick.size, onclick: () => {
+      let n = 0;
+      for (const x of list.filter((y) => pick.has(y.food.name))) {
+        const name = cleanName(x.food.name);
+        const ex = all('shopping').find((i) => norm(i.name) === norm(name));
+        const note = `≈ ${fmtAmount(x.perWeek, isDrink(x.food))}/Woche`;
+        if (ex) { put('shopping', { ...ex, checked: false, stock: ex.tier === 'vorrat' ? 'knapp' : ex.stock, note }); }
+        else { const g = guessDept(x.food); put('shopping', { name, tier: g.tier, dept: g.dept, checked: false, stock: null, note }); }
+        n++;
+      }
+      haptic('success'); toast(`${n} Artikel auf der Liste`); s.close(); refresh();
+    } }, `Auf die Liste (${pick.size})`) : null));
 }
 
 export function leftoverAlerts() {

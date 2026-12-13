@@ -1,5 +1,5 @@
 // Trainings-Logik: Übungen, 1RM, Progression, Volumen, Deload-Erkennung.
-import { all, get, setting } from '../db.js';
+import { all, get, setting, setSetting } from '../db.js';
 import { BASE_EXERCISES } from '../data/exercises.js';
 import { lifestyle } from './settings.js';
 import { todayStr, addDays, weekDates, avg, round, daysBetween } from '../util.js';
@@ -21,6 +21,69 @@ export function e1rm(w, r) {
 }
 export const isWork = (s) => s.done && !s.wu && s.w != null && s.r > 0;
 
+/* ---------- Einseitige Übungen (L/R) ---------- */
+// Markierung pro Übung in den Einstellungen, damit auch Übungen aus der Bibliothek ohne Kopie gehen.
+export const isUni = (exId) => !!setting('uniEx', {})[exId];
+export function setUni(exId, on) {
+  const m = setting('uniEx', {});
+  if (on) m[exId] = true; else delete m[exId];
+  setSetting('uniEx', m);
+}
+/** Bei L/R zählt für Fortschritt, Rekorde und Volumen die schwächere Seite. */
+export function normUni(s) {
+  if (!s.L || !s.R) return s;
+  const l = e1rm(s.L.w || 0, s.L.r || 0), r = e1rm(s.R.w || 0, s.R.r || 0);
+  const weak = l <= r ? s.L : s.R;
+  s.w = weak.w; s.r = weak.r;
+  return s;
+}
+const kg = (v) => (v == null ? '–' : Number(v).toLocaleString('de-DE', { maximumFractionDigits: 2 }));
+/** Satz als Text: „80 kg × 8“, einseitig „20 kg × L 10 / R 9“ */
+export function setText(s, { unit = true, short = false } = {}) {
+  const u = unit ? ' kg' : '';
+  if (s.L && s.R) {
+    if (s.L.w === s.R.w) return short ? `${kg(s.L.w)}×${s.L.r}/${s.R.r}` : `${kg(s.L.w)}${u} × L ${s.L.r} / R ${s.R.r}`;
+    return short ? `L ${kg(s.L.w)}×${s.L.r} R ${kg(s.R.w)}×${s.R.r}` : `L ${kg(s.L.w)}${u} × ${s.L.r} · R ${kg(s.R.w)}${u} × ${s.R.r}`;
+  }
+  return short ? `${kg(s.w)}×${s.r}` : `${kg(s.w)}${u} × ${s.r}`;
+}
+
+/** Geschätzte Dauer eines Trainingstags in Minuten */
+export function planMinutes(plan) {
+  const sec = (plan?.items || []).reduce((s, it) => s + (it.sets || 3) * ((it.rest || 120) + 45), 0);
+  return sec ? Math.round((sec / 60 + 8) / 5) * 5 : null;
+}
+
+/* ---------- Echte Rekorde (statt geschätztem 1RM) ---------- */
+/** Bestleistungen einer Übung: schwerstes Gewicht (mit Wdh.) und meiste Wdh. je Gewicht */
+export function exRecords(exId, excludeWid) {
+  let top = null; // {w, r, date}
+  const repsAt = []; // [{w, r, date}] beste Wiederholungen je Gewicht
+  for (const x of exHistory(exId, excludeWid)) {
+    for (const s of x.sets) {
+      if (!top || s.w > top.w || (s.w === top.w && s.r > top.r)) top = { w: s.w, r: s.r, date: x.date, set: s };
+      const cur = repsAt.find((y) => y.w === s.w);
+      if (!cur) repsAt.push({ w: s.w, r: s.r, date: x.date });
+      else if (s.r > cur.r) Object.assign(cur, { r: s.r, date: x.date });
+    }
+  }
+  return { top, repsAt };
+}
+/**
+ * Ist dieser Satz ein echter Rekord? Neues Höchstgewicht oder mehr Wiederholungen
+ * als je zuvor bei diesem oder einem höheren Gewicht. others = schon abgehakte Sätze dieses Trainings.
+ */
+export function recordFor(exId, s, excludeWid, others = []) {
+  const rec = exRecords(exId, excludeWid);
+  if (!rec.top || !s.w || !s.r) return null; // erst ab der 2. Einheit
+  const prev = [...rec.repsAt, ...others.filter((o) => o !== s && o.w != null).map((o) => ({ w: o.w, r: o.r }))];
+  const maxW = Math.max(...prev.map((p) => p.w));
+  if (s.w > maxW) return { type: 'weight', text: `Neues Höchstgewicht: ${setText(s)}` };
+  const bestReps = Math.max(0, ...prev.filter((p) => p.w >= s.w).map((p) => p.r));
+  if (s.r > bestReps) return { type: 'reps', text: `Wiederholungs-Rekord: ${setText(s)}` };
+  return null;
+}
+
 export const workouts = () => all('workouts').sort((a, b) => (a.date === b.date ? (a.start || 0) - (b.start || 0) : a.date < b.date ? -1 : 1));
 export const activeWorkout = () => setting('activeWorkout', null);
 
@@ -33,7 +96,13 @@ export function exHistory(exId, excludeWid) {
       if (e.ex !== exId) continue;
       const sets = e.sets.filter(isWork);
       if (!sets.length) continue;
-      out.push({ date: w.date, wid: w.id, sets, target: e.target, best: Math.max(...sets.map((s) => e1rm(s.w, s.r))), top: Math.max(...sets.map((s) => s.w)) });
+      const topW = Math.max(...sets.map((s) => s.w));
+      out.push({
+        date: w.date, wid: w.id, sets, target: e.target,
+        best: Math.max(...sets.map((s) => e1rm(s.w, s.r))), top: topW,
+        topReps: Math.max(...sets.filter((s) => s.w === topW).map((s) => s.r)),
+        volume: sets.reduce((a, s) => a + s.w * s.r, 0), reps: sets.reduce((a, s) => a + s.r, 0),
+      });
     }
   }
   return out;

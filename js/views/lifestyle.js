@@ -1,9 +1,10 @@
 // Schlaf, Schritte, Wasser, Gewicht, Tagescheck, Koffein, Supplements.
-import { h, icon, sheet, toast, haptic, formSheet, field, checkRow, seg, confirmSheet, empty, li } from '../ui.js';
+import { h, icon, sheet, toast, haptic, formSheet, field, checkRow, seg, confirmSheet, empty, li, toggleRow } from '../ui.js';
 import { day, updDay, setting, setSetting, all, get, put } from '../db.js';
 import { logCaffeine, drinkMl } from '../core/nutrition.js';
 import { fmt, fmtMax, num, todayStr, addDays, nowTime, timeToMin, minToTime, uid, avg, lastNDates, weekDates, relDay } from '../util.js';
-import { lifestyle, saveLifestyle, targets, stepsGoal } from '../core/settings.js';
+import { lifestyle, saveLifestyle, targets, stepsGoal, profile } from '../core/settings.js';
+import { estimateSteps, cardioSteps, stepsOf, CARDIO_TYPES } from '../core/activity.js';
 import { lineChart, barChart } from '../charts.js';
 import { render } from '../router.js';
 import { kv, progressRow } from './common.js';
@@ -45,9 +46,12 @@ export function openSleep(date = todayStr()) {
 
 export function openSteps(date = todayStr()) {
   const d = day(date);
-  formSheet('Schritte', [{ key: 's', label: `Schritte (Ziel ${fmt(stepsGoal())})`, type: 'number', int: true, value: d.steps ?? '', hint: 'Steht in der Health-App unter „Schritte“.' }], (v) => {
+  const ts = cardioSteps(d);
+  formSheet('Schritte', [{ key: 's', label: `Schritte aus der Health-App (Ziel ${fmt(stepsGoal())})`, type: 'number', int: true, value: d.steps ?? '', hint: 'Steht in der Health-App unter „Schritte“.' }], (v) => {
     updDay(date, { steps: num(v.s) }); refresh();
-  });
+  }, { extra: () => h('div', { class: 'mb' },
+    ts ? h('div', { class: 'small muted mb' }, `Dazu kommen ${fmt(ts)} geschätzte Schritte vom Laufband (${d.cardio.min} Min. · ${fmtMax(d.cardio.kmh, 1)} km/h).`) : null,
+    h('button', { class: 'btn block', onclick: () => openCardio(date, 'Laufband') }, icon('run'), ts ? 'Laufband ändern' : 'Laufband eintragen')) });
 }
 
 /** Wasser gesamt: manuell + alkoholfreie Getränke aus der Ernährung */
@@ -71,12 +75,62 @@ export function openDayCheck(date = todayStr()) {
   ].map((f) => ({ ...f, value: vals[f.key] })), (v) => { updDay(date, { mood: { energy: v.energy, mood: v.mood, stress: v.stress } }); refresh(); });
 }
 
-export function openCardio(date = todayStr()) {
+/** Cardio inkl. Laufband: Minuten + km/h ergeben geschätzte Schritte */
+export function openCardio(date = todayStr(), preset) {
   const d = day(date);
-  formSheet('Cardio', [
-    { key: 'min', label: 'Dauer (Minuten)', type: 'number', int: true, value: d.cardio?.min ?? 30 },
-    { key: 'type', label: 'Art', value: d.cardio?.type ?? 'Zone 2 (Rad/Laufband)' },
-  ], (v) => { updDay(date, { cardio: num(v.min) ? { min: num(v.min), type: v.type } : null }); refresh(); });
+  const c = d.cardio || {};
+  const known = CARDIO_TYPES.includes(c.type);
+  const st = { type: preset || (known ? c.type : c.type ? 'Sonstiges' : 'Laufband'), min: c.min ?? 30, kmh: c.kmh ?? 5.5, incline: c.incline ?? '', other: known ? '' : (c.type || ''), add: c.addSteps !== false };
+  const s = sheet('Cardio', () => {
+    const tm = st.type === 'Laufband';
+    const est = tm ? estimateSteps(num(st.min), num(st.kmh)) : null;
+    return h('div', null,
+      h('div', { class: 'field' }, h('span', null, 'Art'),
+        h('div', { class: 'chips', style: { flexWrap: 'wrap' } }, CARDIO_TYPES.map((t) => h('button', { class: 'chip' + (st.type === t ? ' on' : ''), onclick: () => { haptic(); st.type = t; s.refresh(); } }, t)))),
+      st.type === 'Sonstiges' ? field({ key: 'other', label: 'Was?', placeholder: 'z. B. Schwimmen' }, st) : null,
+      h('div', { class: tm ? 'grid2' : '' },
+        field({ key: 'min', label: 'Dauer (Minuten)', type: 'number', int: true, onInput: upd }, st),
+        tm ? field({ key: 'kmh', label: 'Tempo (km/h)', type: 'number', onInput: upd }, st) : null),
+      tm ? field({ key: 'incline', label: 'Steigung % (optional)', type: 'number' }, st) : null,
+      tm ? h('div', { class: 'card tight', id: 'tm-est', style: { marginBottom: '10px' } }, estText(est)) : null,
+      tm ? toggleRow('Zu den Schritten des Tages dazuzählen', st.add, (on) => { st.add = on; s.refresh(); }, 'Aus, wenn dein iPhone die Schritte schon gezählt hat (z. B. in der Hosentasche).') : null,
+      h('button', { class: 'btn primary block mt', onclick: save }, 'Speichern'),
+      d.cardio ? h('button', { class: 'btn danger block mt', onclick: () => { updDay(date, { cardio: null }); s.close(); refresh(); } }, icon('trash'), 'Cardio entfernen') : null);
+  });
+  function estText(est) {
+    if (!est) return h('div', { class: 'small muted' }, 'Minuten und km/h eingeben.');
+    return h('div', null, h('div', { class: 'row between' }, h('span', { class: 'small muted' }, 'Geschätzte Schritte'), h('b', { class: 'num', style: { fontSize: '20px' } }, '≈ ' + fmt(est.steps))),
+      h('div', { class: 'xs muted mt-s' }, `${fmtMax(est.km, 2)} km · Schätzung aus Tempo und Körpergröße (${profile().height || 178} cm)`));
+  }
+  function upd() { const el = s.el.querySelector('#tm-est'); if (el) el.replaceChildren(estText(st.type === 'Laufband' ? estimateSteps(num(st.min), num(st.kmh)) : null)); }
+  function save() {
+    const min = num(st.min);
+    if (!min) { toast('Bitte Minuten eingeben'); return; }
+    const out = { min, type: st.type === 'Sonstiges' ? (st.other.trim() || 'Sonstiges') : st.type };
+    if (st.type === 'Laufband') {
+      const est = estimateSteps(min, num(st.kmh));
+      Object.assign(out, { kmh: num(st.kmh), incline: num(st.incline), steps: est?.steps || null, km: est?.km || null, addSteps: st.add });
+    }
+    updDay(date, { cardio: out });
+    haptic('success'); s.close(); refresh();
+    if (out.steps && st.add) toast(`+ ${fmt(out.steps)} Schritte (geschätzt)`);
+  }
+  return s;
+}
+
+/** Wasser schnell eintragen */
+export function openWater(date = todayStr()) {
+  const t = targets();
+  const s = sheet('Wasser', () => {
+    const w = waterTotal(date), manual = day(date).water || 0;
+    return h('div', null,
+      h('div', { class: 'row between mb' }, h('div', null, h('span', { class: 'big' }, fmtMax(w / 1000, 2)), h('span', { class: 'muted' }, ` / ${fmtMax(t.water / 1000, 1)} l`))),
+      h('div', { class: 'bar mb' }, h('i', { style: { width: Math.min(100, w / t.water * 100) + '%', background: 'var(--blue)' } })),
+      drinkMl(date) ? h('div', { class: 'xs muted mb' }, `davon ${fmtMax(drinkMl(date) / 1000, 2)} l aus Getränken`) : null,
+      h('div', { class: 'grid3 mb' }, [250, 330, 500].map((ml) => h('button', { class: 'btn', onclick: () => { addWater(date, ml); s.refresh(); } }, '+' + ml))),
+      h('button', { class: 'btn ghost block', disabled: !manual, onclick: () => { addWater(date, -250); s.refresh(); } }, '−250 ml (korrigieren)'));
+  });
+  return s;
 }
 
 /* ---------- Koffein ---------- */
@@ -125,7 +179,7 @@ export function openCaffeine(date = todayStr()) {
       h('div', { class: 'grid3 mb' },
         statBox(fmt(sum.total), 'mg heute'), statBox(fmt(sum.now), 'mg im Körper'), statBox(fmt(sum.atBed), 'mg beim Schlafen', sum.atBed > 50 ? 'yellow' : 'acc')),
       h('div', { class: 'small muted mb' }, `Letzter Koffein-Zeitpunkt: ${sum.cutoff} Uhr (${lifestyle().cutoffH} h vor ${lifestyle().bedtime} Uhr). Halbwertszeit ca. 5 h.`),
-      sum.pastCutoff ? h('div', { class: 'hint warn' }, '⏰ Cutoff ist vorbei – Koffein jetzt würde deinen Schlaf beeinträchtigen.') : null,
+      sum.pastCutoff ? h('div', { class: 'hint warn' }, 'Cutoff ist vorbei – Koffein jetzt würde deinen Schlaf beeinträchtigen.') : null,
       h('div', { class: 'section-t' }, 'Hinzufügen'),
       h('div', { class: 'row mb', style: { gap: '10px' } }, h('span', { class: 'small muted' }, 'Uhrzeit'),
         h('input', { type: 'time', value: st.time, style: { maxWidth: '150px' }, oninput: (e) => (st.time = e.target.value) }),
@@ -139,7 +193,7 @@ export function openCaffeine(date = todayStr()) {
       h('div', { class: 'section-t' }, relDay(date)),
       caf.length ? h('div', { class: 'list' }, caf.map((c) => h('div', { class: 'li' },
         h('button', { class: 'grow', style: { textAlign: 'left' }, onclick: () => editEntry(c) },
-          h('div', { class: 't' }, c.log ? '🥤 ' + c.name : c.name), h('div', { class: 's' }, `${c.time} Uhr · ${c.mg} mg${c.log ? ' · aus Getränken' : ''} · ändern`)),
+          h('div', { class: 't' }, c.log ? [h('span', { class: 'inl-ico drink' }, icon('glass')), c.name] : c.name), h('div', { class: 's' }, `${c.time} Uhr · ${c.mg} mg${c.log ? ' · aus Getränken' : ''} · ändern`)),
         sum.late.some((x) => x.id === c.id) ? h('span', { class: 'badge y' }, 'spät') : null,
         c.log ? null : h('button', { class: 'icon-btn', onclick: () => { updDay(date, { caf: (day(date).caf || []).filter((x) => x.id !== c.id) }); s.refresh(); refresh(); } }, icon('trash'))))) : h('div', { class: 'small muted' }, 'Noch nichts.'),
       h('div', { class: 'xs muted mt-s' }, 'Getränke mit Koffein aus der Ernährung (z. B. Kaffee, Energy Drink) werden automatisch gezählt.'));
@@ -164,7 +218,7 @@ export function openCaffeine(date = todayStr()) {
     const cut = timeToMin(cutoffTime());
     updDay(date, { caf: [...(day(date).caf || []), { id: uid(), name: d.name, mg: d.mg, time }] });
     haptic('success');
-    if (timeToMin(time) >= cut) toast('⚠️ Nach deinem Koffein-Cutoff', 2600);
+    if (timeToMin(time) >= cut) toast('Achtung: nach deinem Koffein-Cutoff', 2600);
     s.refresh(); refresh();
   }
 }
@@ -256,7 +310,7 @@ export function supplementsPage() {
     node: h('div', null,
       suppCard(),
       h('div', { class: 'section-t' }, 'Verwalten'),
-      list.length ? h('div', { class: 'list' }, list.map((s) => li({ emoji: '💊', title: s.name, sub: suppDoseText(s) + (s.nutrient ? ' · zählt zu Mikros' : ''), onclick: () => editSupplement(s) }))) : null,
+      list.length ? h('div', { class: 'list' }, list.map((s) => li({ icon: 'pill', color: '#9be7c4', title: s.name, sub: suppDoseText(s) + (s.nutrient ? ' · zählt zu Mikros' : ''), onclick: () => editSupplement(s) }))) : null,
       h('button', { class: 'btn primary block', onclick: () => editSupplement(null) }, icon('plus'), 'Supplement hinzufügen'),
       !list.length ? h('div', { class: 'chips mt', style: { flexWrap: 'wrap' } }, [
         { name: 'Kreatin', form: 'Gramm', units: 5, perUnit: 1, unit: 'g', time: 'täglich' },
@@ -301,7 +355,7 @@ export function sleepPage() {
   const last7 = weekDates().filter((d) => d <= todayStr()).map((d) => day(d)); // diese Woche (Mo–So)
   const avgH = avg(last7.map((d) => d.sleep?.h).filter(Boolean));
   const avgQ = avg(last7.map((d) => d.sleep?.q).filter(Boolean));
-  const avgSteps = avg(last7.map((d) => d.steps).filter(Boolean));
+  const avgSteps = avg(last7.map((d) => stepsOf(d)).filter(Boolean));
   const cardioWeek = weekDates().filter((d) => day(d).cardio).length;
   const lightDays = last7.filter((d) => d.light).length;
   const vals = { ...l };
