@@ -102,3 +102,21 @@ export function slope(points) {
 export function norm(s) {
   return String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/ß/g, 'ss');
 }
+
+/** Kalenderwoche nach ISO 8601 */
+export function isoWeek(s = todayStr()) {
+  const d = parseDate(s);
+  d.setDate(d.getDate() + 3 - ((d.getDay() + 6) % 7)); // Donnerstag dieser Woche
+  const jan4 = new Date(d.getFullYear(), 0, 4, 12);
+  return 1 + Math.round(((d - jan4) / 86400000 - 3 + ((jan4.getDay() + 6) % 7)) / 7);
+}
+/** Bis 4 Uhr morgens zählt der Abend noch zum Vortag */
+export function eveningDate(now = new Date()) {
+  return now.getHours() < 4 ? addDays(todayStr(now), -1) : todayStr(now);
+}
+/** Zeitraum kurz: „7.–13. Dez.“ */
+export function fmtRange(a, b) {
+  const da = parseDate(a), db = parseDate(b);
+  const m = (d) => d.toLocaleDateString('de-DE', { month: 'short' });
+  return da.getMonth() === db.getMonth() ? `${da.getDate()}.–${db.getDate()}. ${m(db)}` : `${da.getDate()}. ${m(da)} – ${db.getDate()}. ${m(db)}`;
+}

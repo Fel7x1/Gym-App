@@ -1,12 +1,13 @@
 // Tab „Mehr“: Profil & Ziele, Umsetzung, Wissen, Backup, Analyse-Export.
-import { h, icon, sheet, toast, haptic, formSheet, field, confirmSheet, checkRow, chips, empty, li, seg } from '../ui.js';
+import { h, icon, sheet, toast, haptic, formSheet, field, confirmSheet, checkRow, chips, empty, li, seg, toggleRow } from '../ui.js';
 import { all, put, del, setting, setSetting, exportData, importData, requestPersist, day } from '../db.js';
 import { fmt, fmtMax, num, todayStr, addDays, lastNDates, WD, WD_LONG, fmtDate, uid, avg, weekDates } from '../util.js';
 import { profile, saveProfile, targets, saveTargets, meals, saveMeals, mealTarget, bmr, pal, suggestTargets, GOALS, ACTIVITY, MEAL_COLORS, latestWeight, lifestyle, fiberTarget } from '../core/settings.js';
 import { dayTotals, totals, mealEntries, MICROS, microNeed, weekStats, FREQ } from '../core/nutrition.js';
-import { workouts, exById, isWork, weeklyVolume, deloadActive, deloadSignals, exHistory } from '../core/training.js';
+import { workouts, exById, isWork, weeklyVolume, deloadActive, deloadSignals, exHistory, setText } from '../core/training.js';
+import { stepsOf, socialMin } from '../core/activity.js';
 import { MUSCLES } from '../data/exercises.js';
-import { weightTrend, periodStats, tips, weekRange } from '../core/insights.js';
+import { weightTrend, periodStats, tips, weekRange, weightWeekCompare } from '../core/insights.js';
 import { caffeineSummary, supplements, suppDoseText } from './lifestyle.js';
 import { MARKERS } from './health.js';
 import { INFO } from '../data/info.js';
@@ -24,7 +25,7 @@ export function moreView() {
       sec('Ich', [
         li({ icon: 'user', color: '#5ee6b5', title: 'Profil & Ziele', sub: 'Kalorien, Makros, Mahlzeiten', onclick: () => go('mehr/profil') }),
         li({ icon: 'ruler', color: '#64b5ff', title: 'Körpermaße', onclick: () => go('mehr/masse') }),
-        li({ emoji: '📸', title: 'Fortschrittsfotos', onclick: () => go('mehr/fotos') }),
+        li({ icon: 'camera', color: '#a78bfa', title: 'Fortschrittsfotos', onclick: () => go('mehr/fotos') }),
         li({ icon: 'blood', color: '#f2777a', title: 'Blutwerte', onclick: () => go('mehr/blut') }),
       ]),
       sec('Alltag', [
@@ -33,11 +34,15 @@ export function moreView() {
         li({ icon: 'pill', color: '#ef86c8', title: 'Supplements', onclick: () => go('mehr/supplements') }),
         li({ icon: 'cart', color: '#5ee6b5', title: 'Einkauf & Meal Prep', sub: 'Liste, Vorrat, Prep, Reste', onclick: () => go('mehr/einkauf') }),
         li({ icon: 'leaf', color: '#9be7c4', title: 'Meditation & Dehnen', sub: 'Eigene Abläufe mit Schritt-Timer', onclick: () => go('mehr/achtsamkeit') }),
-        li({ icon: 'sun', color: '#ffd166', title: 'Morgen-Check & Bibelvers', sub: morningSub(), onclick: morningSettings }),
+        li({ icon: 'sunrise', color: '#ffb547', title: 'Morgen-Check & Bibelvers', sub: morningSub(), onclick: morningSettings }),
+        li({ icon: 'bell', color: '#64b5ff', title: 'Erinnerungen', sub: 'Wiegen, Kreatin, Trinken, Backup …', onclick: () => go('mehr/erinnerungen') }),
       ]),
       sec('Umsetzung', [
-        li({ icon: 'list', color: '#ffd166', title: 'Checkliste & Termine', sub: `${todoProgress()} % umgesetzt`, onclick: () => go('mehr/umsetzung') }),
+        li({ icon: 'list', color: '#9be7c4', title: 'Checkliste & Termine', sub: `${todoProgress()} % umgesetzt`, onclick: () => go('mehr/umsetzung') }),
         li({ icon: 'book', color: '#64b5ff', title: 'Wissen', sub: `${INFO.length} kurze Karten`, onclick: () => go('mehr/wissen') }),
+      ]),
+      sec('Sonstiges', [
+        li({ icon: 'layers', color: '#ef86c8', title: 'Sonstiges', sub: 'Social Media, Zocken', onclick: () => go('mehr/sonstiges') }),
       ]),
       sec('Daten', [
         li({ icon: 'cloud', color: '#5ee6b5', title: 'Backup & Sync', sub: lastB ? `Letztes Backup: ${fmtDate(lastB.slice(0, 10))}` : 'Noch kein Backup', onclick: () => go('mehr/backup') }),
@@ -56,8 +61,8 @@ function morningSettings() {
     const p = morningPrefs();
     return h('div', null,
       h('p', { class: 'small muted mb' }, 'Beim ersten Öffnen vor 11 Uhr fragt die App nach Schlaf und Gewicht und zeigt den Vers des Tages. Überspringen geht immer – dann bleibt eine Karte auf „Heute“.'),
-      checkRow('Morgen-Popup anzeigen', p.popup, (on) => { savePrefs({ ...p, popup: on }); s.refresh(); refresh(); }),
-      checkRow('Bibelvers des Tages anzeigen', p.verse, (on) => { savePrefs({ ...p, verse: on }); s.refresh(); refresh(); }, 'Lutherbibel 1912 (gemeinfrei), offline'),
+      toggleRow('Morgen-Popup anzeigen', p.popup, (on) => { savePrefs({ ...p, popup: on }); s.refresh(); refresh(); }),
+      toggleRow('Bibelvers des Tages anzeigen', p.verse, (on) => { savePrefs({ ...p, verse: on }); s.refresh(); refresh(); }, 'Lutherbibel 1912 (gemeinfrei), offline'),
       h('button', { class: 'btn block mt', onclick: () => { s.close(); openMorning(); } }, 'Morgen-Check jetzt öffnen'));
   });
 }
@@ -189,7 +194,7 @@ export function implementView() {
       appts.length ? h('div', { class: 'list' }, appts.map((a) => h('div', { class: 'li' },
         h('div', { class: 'ico' }, WD[a.wd]),
         h('button', { class: 'grow', style: { textAlign: 'left' }, onclick: () => editAppt(a) }, h('div', { class: 't' }, a.title), h('div', { class: 's' }, `${WD_LONG[a.wd]}${a.time ? ', ' + a.time + ' Uhr' : ''}`)),
-        a.wd === (new Date().getDay() + 6) % 7 ? h('button', { class: 'btn xs', onclick: () => { put('appts', { ...a, done: a.done === today ? null : today }); refresh(); } }, a.done === today ? '✓ erledigt' : 'Erledigt') : null))) : empty('📅', 'Keine Termine.'),
+        a.wd === (new Date().getDay() + 6) % 7 ? h('button', { class: 'btn xs', onclick: () => { put('appts', { ...a, done: a.done === today ? null : today }); refresh(); } }, a.done === today ? 'erledigt' : 'Erledigt') : null))) : empty('cal', 'Keine Termine.'),
       h('button', { class: 'btn block', onclick: () => editAppt(null) }, icon('plus'), 'Termin')),
   };
 }
@@ -229,13 +234,13 @@ export function backupView() {
     title: 'Backup & Sync', back: 'mehr',
     node: h('div', null,
       h('div', { class: 'card accent' },
-        h('div', { class: 'bold mb' }, '🔒 Deine Daten bleiben auf diesem Gerät'),
+        h('div', { class: 'bold mb row', style: { gap: '8px' } }, icon('lock'), 'Deine Daten bleiben auf diesem Gerät'),
         h('p', { class: 'small', style: { color: '#c7c7cc' } }, 'Es gibt keinen Server. Ein Backup ist eine Datei, die du selbst in iCloud Drive speicherst. Mit derselben Datei kannst du iPhone und iPad abgleichen.'),
-        h('div', { class: 'xs muted mt-s' }, `Dauerhafter Speicher: ${persisted ? 'aktiv ✓' : 'nicht bestätigt – regelmäßige Backups sind wichtig'}`)),
+        h('div', { class: 'xs muted mt-s' }, `Dauerhafter Speicher: ${persisted ? 'aktiv' : 'nicht bestätigt – regelmäßige Backups sind wichtig'}`)),
       h('div', { class: 'card' },
         h('div', { class: 'card-h' }, h('h3', null, 'Backup erstellen'), last ? h('span', { class: 'xs muted' }, 'zuletzt ' + fmtDate(last.slice(0, 10))) : null),
-        h('p', { class: 'small muted mb' }, 'Tippe auf „Sichern“ und wähle im Teilen-Menü „In Dateien sichern“ → iCloud Drive (z. B. Ordner „Gym“). Die App erinnert dich wöchentlich.'),
-        photoCount ? checkRow(`Fortschrittsfotos mitsichern (${photoCount} Fotos, ca. ${fmtMax(photoMB * 1.37, 1)} MB)`, backupPhotos, (on) => { backupPhotos = on; refresh(); },
+        h('p', { class: 'small muted mb' }, 'Tippe auf „Sichern“ und wähle im Teilen-Menü „In Dateien sichern“ → iCloud Drive (z. B. Ordner „Gym“). Wie oft die App erinnert, stellst du unter Mehr → Erinnerungen ein.'),
+        photoCount ? toggleRow(`Fortschrittsfotos mitsichern (${photoCount} Fotos, ca. ${fmtMax(photoMB * 1.37, 1)} MB)`, backupPhotos, (on) => { backupPhotos = on; refresh(); },
           'Macht die Datei deutlich größer. Tipp: nur ab und zu mit Fotos sichern.') : null,
         h('button', { class: 'btn primary block mt-s', onclick: doExport }, icon('share'), backupPhotos && photoCount ? 'Sichern (mit Fotos)' : 'Sichern')),
       h('div', { class: 'card' },
@@ -363,7 +368,7 @@ export function buildAnalysis(range = weekRange(-1)) {
     L.push(`### ${w.date} ${w.name}${w.deload ? ' (Deload)' : ''}${w.end ? ' · ' + Math.round((w.end - w.start) / 60000) + ' Min.' : ''}`);
     for (const e of w.ex) {
       const sets = e.sets.filter((x) => !x.wu);
-      L.push(`- ${exById(e.ex).name} [Ziel ${e.target?.sets}×${e.target?.rmin}-${e.target?.rmax} @RIR ${e.target?.rir}]: ` + sets.map((x) => `${fmtMax(x.w, 2)}kg×${x.r}${x.rir != null ? '@' + fmtMax(x.rir, 1) : ''}${x.pr ? ' PR' : ''}`).join(', '));
+      L.push(`- ${exById(e.ex).name}${sets.some((x) => x.L) ? ' (einseitig L/R)' : ''} [Ziel ${e.target?.sets}×${e.target?.rmin}-${e.target?.rmax} @RIR ${e.target?.rir}]: ` + sets.map((x) => `${setText(x, { short: true })}${x.rir != null ? '@' + fmtMax(x.rir, 1) : ''}${x.pr ? ' PR' : ''}`).join(', '));
     }
     if (w.check) L.push(`  Check: Energie ${w.check.energy}, Gelenke ${w.check.joints}, Muskelkater ${w.check.soreness}, Motivation ${w.check.motivation}${w.note ? ' · ' + w.note : ''}`);
   }
@@ -373,15 +378,18 @@ export function buildAnalysis(range = weekRange(-1)) {
   if (sig.length) L.push('Ermüdungssignale: ' + sig.join('; '));
   L.push('');
   L.push('## Schlaf & Alltag');
-  L.push(`Ø Schlaf ${f1(s.sleep)} h (Qualität ${f1(s.sleepQ)}/5), Ø Schritte ${f1(s.steps, 0)}, Ø Wasser inkl. Getränke ${f1(s.water ? s.water / 1000 : null)} l, Cardio ${s.cardio}×, Morgenlicht ${s.light} Tage, Koffein nach Cutoff an ${s.lateCaf} Tagen`);
+  L.push(`Ø Schlaf ${f1(s.sleep)} h (Qualität ${f1(s.sleepQ)}/5), Ø Schritte ${f1(s.steps, 0)} (inkl. geschätzter Laufband-Schritte), Ø Wasser inkl. Getränke ${f1(s.water ? s.water / 1000 : null)} l, Cardio ${s.cardio}×${s.treadmill ? ` (davon Laufband ${s.treadmill}×)` : ''}, Morgenlicht ${s.light} Tage, Koffein nach Cutoff an ${s.lateCaf} Tagen`);
+  if (s.socialDays) L.push(`Social Media (Instagram, TikTok, YouTube): Ø ${f1(s.social, 0)} Min./Tag an ${s.socialDays} eingetragenen Tagen`);
+  const wwc = weightWeekCompare();
+  if (wwc.diff != null) L.push(`Gewicht Ø diese Woche (Mo–So) ${f1(wwc.cur.avg)} kg vs. Vorwoche ${f1(wwc.prev.avg)} kg (${wwc.diff > 0 ? '+' : ''}${fmtMax(wwc.diff, 2)} kg, ${fmtMax(wwc.pct, 2)} %)`);
   const mind = dates.flatMap((d) => day(d).mind || []);
   if (mind.length) L.push(`Meditation/Dehnen: ${mind.length} Einheiten, ${mind.reduce((a, x) => a + (x.min || 0), 0)} Min. (` + mind.map((x) => x.name).join(', ') + ')');
-  L.push('Tage (Schlaf h/Qualität | Schritte | Koffein mg | Energie/Stimmung/Stress):');
+  L.push('Tage (Schlaf h/Qualität | Schritte | Koffein mg | Energie/Stimmung/Stress | Social Media Min.):');
   for (const d of dates) {
     const x = day(d);
     const c = caffeineSummary(d);
-    if (!x.sleep && !x.steps && !c.total && !x.mood) continue;
-    L.push(`- ${d}: ${x.sleep ? f1(x.sleep.h) + 'h/' + (x.sleep.q || '?') : '–'} | ${x.steps ?? '–'} | ${c.total || 0}${c.late.length ? ' (spät)' : ''} | ${x.mood ? `${x.mood.energy}/${x.mood.mood}/${x.mood.stress}` : '–'}`);
+    if (!x.sleep && !x.steps && !c.total && !x.mood && !x.social) continue;
+    L.push(`- ${d}: ${x.sleep ? f1(x.sleep.h) + 'h/' + (x.sleep.q || '?') : '–'} | ${stepsOf(x) ?? '–'}${x.cardio?.steps ? ` (Laufband ${x.cardio.min} Min. ${f1(x.cardio.kmh)} km/h)` : ''} | ${c.total || 0}${c.late.length ? ' (spät)' : ''} | ${x.mood ? `${x.mood.energy}/${x.mood.mood}/${x.mood.stress}` : '–'} | ${socialMin(x) ?? '–'}`);
   }
   const sp = supplements();
   if (sp.length) {

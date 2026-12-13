@@ -42,6 +42,7 @@ export function render(keepScroll = true) {
   top.className = out.back ? 'sub' : out.subtitle ? 'greet' : '';
   if (!same) view.style.animation = 'none', void view.offsetWidth, view.style.animation = '';
   view.replaceChildren(out.node);
+  document.getElementById('fab')?.replaceChildren(...(out.fab ? [out.fab] : []));
   if (same && keepScroll) window.scrollTo(0, y); else window.scrollTo(0, 0);
   current = p.raw;
   renderTabs(p.tab);

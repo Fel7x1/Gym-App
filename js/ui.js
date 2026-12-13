@@ -78,7 +78,35 @@ const P = {
   trophy: '<path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0zM7 6H4a3 3 0 0 0 3 4M17 6h3a3 3 0 0 1-3 4"/>',
   play: '<path d="M7 4.5v15a1 1 0 0 0 1.5.9l12-7.5a1 1 0 0 0 0-1.8l-12-7.5A1 1 0 0 0 7 4.5z"/>',
   refresh: '<path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/>',
+  // 1.2.0: Linien-Icons statt Emojis
+  camera: '<path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.5"/>',
+  target: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r=".9"/>',
+  note: '<path d="M6 3h9l4 4v14H6zM14 3v5h5M9 12h7M9 16h5"/>',
+  trend: '<path d="M3 17l6-6 4 4 8-8M15 7h6v6"/>',
+  trendDown: '<path d="M3 7l6 6 4-4 8 8M15 17h6v-6"/>',
+  swap: '<path d="M7 4 3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7"/>',
+  glass: '<path d="M6 3h12l-1.5 17a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1zM6.5 9h11"/>',
+  bowl: '<path d="M3 11h18a9 9 0 0 1-18 0zM8.5 7.5c0-1.5 1-2 1-3.5M12.5 7.5c0-1.5 1-2 1-3.5"/>',
+  run: '<circle cx="13.5" cy="4.5" r="1.8"/><path d="M7 21l3.5-6 3 2.5V21M5 11.5 8.5 8h5l2.5 3.5 3 .5M10.5 15l1.5-6"/>',
+  alert: '<path d="M12 3.5 2.5 20h19zM12 10v4.5M12 17.2v.01"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  bell: '<path d="M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 21h4"/>',
+  phone: '<rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/>',
+  gamepad: '<path d="M7 8h10a4 4 0 0 1 4 4l.5 4a2.5 2.5 0 0 1-4.3 1.8L15 16H9l-2.2 1.8A2.5 2.5 0 0 1 2.5 16L3 12a4 4 0 0 1 4-4zM8 10.5v3.5M6.25 12.25h3.5M15.5 11.5h.01M17.5 13.5h.01"/>',
+  box: '<path d="M3 8l9-5 9 5v8l-9 5-9-5zM3 8l9 5 9-5M12 13v8"/>',
+  lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+  smile: '<circle cx="12" cy="12" r="9"/><path d="M8.5 14a4 4 0 0 0 7 0M9 9.5h.01M15 9.5h.01"/>',
+  arrowUp: '<path d="M12 19V5M6 11l6-6 6 6"/>',
+  arrowDown: '<path d="M12 5v14M6 13l6 6 6-6"/>',
+  checkCircle: '<circle cx="12" cy="12" r="9"/><path d="m8 12.5 3 3 5-6"/>',
+  compass: '<circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5z"/>',
+  sunrise: '<path d="M4 18h16M7 14a5 5 0 0 1 10 0M12 4v4M4.9 8.9l1.4 1.4M19.1 8.9l-1.4 1.4M9 21h6"/>',
+  history: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l3 2"/>',
+  sliders: '<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0M14 4v4M8 10v4M16 16v4"/>',
+  layers: '<path d="m12 3 9 5-9 5-9-5zM3 13l9 5 9-5"/>',
+  zap: '<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>',
 };
+export const hasIcon = (name) => !!P[name];
 export function icon(name, cls = '') {
   const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   s.setAttribute('viewBox', '0 0 24 24');
@@ -233,6 +261,13 @@ export function checkRow(label, on, onToggle, sub) {
     h('div', { class: 'grow' }, h('div', { class: 't' }, label), sub ? h('div', { class: 'xs muted' }, sub) : null));
 }
 
+/** Wie checkRow, aber für Einstellungen: Text wird beim Anhaken nicht durchgestrichen */
+export function toggleRow(label, on, onToggle, sub) {
+  const el = checkRow(label, on, onToggle, sub);
+  el.classList.remove('done');
+  return el;
+}
+
 export function seg(options, value, onChange) {
   return h('div', { class: 'seg' }, options.map((o) => h('button', {
     class: o.value === value ? 'on' : '', onclick: () => { haptic(); onChange(o.value); },
@@ -246,7 +281,7 @@ export function chips(options, value, onChange) {
 
 export function li({ icon: ic, emoji, title, sub, right, onclick, color }) {
   return h(onclick ? 'button' : 'div', { class: 'li', onclick },
-    ic || emoji ? h('div', { class: 'ico', style: color ? { color, background: color + '22' } : null }, ic ? icon(ic) : emoji) : null,
+    ic || emoji ? h('div', { class: 'ico', style: color ? { color, background: color + '22' } : { color: 'var(--muted)' } }, ic ? icon(ic) : emoji) : null,
     h('div', { class: 'grow' }, h('div', { class: 't' }, title), sub ? h('div', { class: 's' }, sub) : null),
     right ?? null,
     onclick ? h('span', { class: 'chev' }, icon('chev')) : null);
@@ -256,8 +291,46 @@ export function bar(pct, color = 'var(--accent)', cls = '') {
   return h('div', { class: 'bar ' + cls }, h('i', { style: { width: Math.max(0, Math.min(100, pct)) + '%', background: color } }));
 }
 
-export function empty(emoji, text) {
-  return h('div', { class: 'empty' }, h('div', { class: 'e' }, emoji), text);
+/** Leerer Zustand: erstes Argument ist ein Icon-Name (Linien-Icon) */
+export function empty(ic, text) {
+  return h('div', { class: 'empty' }, h('div', { class: 'e' }, P[ic] ? icon(ic) : ic), text);
+}
+
+/** Kleine runde Icon-Plakette (statt Emoji) */
+export function badgeIcon(name, color = 'var(--muted)') {
+  return h('span', { class: 'ico-badge', style: { color, background: color.startsWith('#') ? color + '22' : 'var(--card2)' } }, icon(name));
+}
+
+/** Stepper: großer −/+ Knopf mit Zahl in der Mitte (Zahl antippen = tippen) */
+export function stepper({ value, step = 1, min = 0, max = 9999, unit = '', dec = 1, sub, onChange, small = false, label }) {
+  const fmtV = (v) => (v == null ? '–' : Number(v).toLocaleString('de-DE', { maximumFractionDigits: dec }));
+  const wrap = h('div', { class: 'stepper' + (small ? ' small' : '') });
+  const set = (v) => {
+    v = v == null ? null : Math.min(max, Math.max(min, Math.round(v * 1000) / 1000));
+    value = v; onChange(v); draw();
+  };
+  const input = h('input', {
+    type: 'text', inputmode: dec ? 'decimal' : 'numeric', class: 'stepper-in', 'aria-label': label || unit,
+    onfocus: (e) => e.target.select(),
+    onchange: (e) => { const n = parseFloat(String(e.target.value).replace(',', '.')); set(Number.isFinite(n) ? n : null); },
+  });
+  const fit = () => { input.style.width = (Math.max(1, (input.value || '–').length) + 0.6) + 'ch'; };
+  input.addEventListener('input', fit);
+  const unitEl = h('span', { class: 'u' });
+  const subEl = sub ? h('div', { class: 'stepper-sub' }) : null;
+  function draw() {
+    input.value = value == null ? '' : fmtV(value);
+    input.placeholder = '–';
+    fit();
+    unitEl.textContent = unit ? ' ' + unit : '';
+    if (subEl) subEl.textContent = typeof sub === 'function' ? sub(value) : sub;
+  }
+  wrap.append(
+    h('button', { class: 'st-btn', 'aria-label': `${label || ''} minus ${String(step).replace('.', ',')}`, onclick: () => { haptic(); set((value ?? 0) - step); } }, icon('minus')),
+    h('div', { class: 'st-mid' }, h('div', { class: 'st-val' }, input, unitEl), subEl),
+    h('button', { class: 'st-btn', 'aria-label': `${label || ''} plus ${String(step).replace('.', ',')}`, onclick: () => { haptic(); set((value ?? 0) + step); } }, icon('plus')));
+  draw();
+  return wrap;
 }
 
 /* ---------- Konfetti ---------- */

@@ -4,7 +4,7 @@ import { all, get, put, del, day, updDay } from '../db.js';
 import { todayStr, weekDates, num, fmt, uid } from '../util.js';
 import { render } from '../router.js';
 
-export const KINDS = { meditation: { label: 'Meditation', emoji: '🧘' }, stretch: { label: 'Dehnen', emoji: '🤸' } };
+export const KINDS = { meditation: { label: 'Meditation', icon: 'leaf' }, stretch: { label: 'Dehnen', icon: 'run' } };
 const routines = () => all('routines').sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || a.name.localeCompare(b.name, 'de'));
 const totalSec = (r) => r.steps.reduce((s, x) => s + (Number(x.sec) || 0), 0);
 const mmss = (sec) => `${Math.floor(sec / 60)}:${String(Math.max(0, Math.round(sec % 60))).padStart(2, '0')}`;
@@ -23,7 +23,7 @@ export function mindView() {
       Object.entries(KINDS).map(([k, v]) => {
         const rs = list.filter((r) => r.kind === k);
         return h('div', null,
-          h('div', { class: 'section-t' }, `${v.emoji} ${v.label}`),
+          h('div', { class: 'section-t' }, v.label),
           rs.length ? h('div', { class: 'list' }, rs.map((r) => h('div', { class: 'li' },
             h('button', { class: 'grow', style: { textAlign: 'left' }, onclick: () => editRoutine(r) },
               h('div', { class: 't' }, r.name), h('div', { class: 's' }, `${r.steps.length} Schritte · ${mmss(totalSec(r))} Min.`)),
@@ -82,7 +82,7 @@ function play(r) {
     const tot = totalSec(r);
     const doneSec = r.steps.slice(0, st.i).reduce((a, x) => a + (Number(x.sec) || 0), 0) + ((Number(step.sec) || 0) - st.left);
     return h('div', { class: 'player' },
-      st.done ? h('div', null, h('div', { style: { fontSize: '48px' } }, KINDS[r.kind]?.emoji || '✨'), h('div', { class: 'step-t' }, 'Geschafft. Gut gemacht!'),
+      st.done ? h('div', null, h('div', { class: 'done-ico' }, icon('checkCircle')), h('div', { class: 'step-t' }, 'Geschafft. Gut gemacht!'),
         h('button', { class: 'btn primary block mt', onclick: () => s.close() }, 'Fertig'))
         : h('div', null,
           h('div', { class: 'small muted' }, `Schritt ${st.i + 1} von ${r.steps.length}`),

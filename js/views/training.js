@@ -1,9 +1,9 @@
 // Tab „Training“: eigene Pläne, Training loggen, Pausentimer, Progression, PRs, Volumen, Deload.
-import { h, icon, sheet, toast, haptic, confetti, confirmSheet, formSheet, field, chips, empty, li, unlockAudio, bar } from '../ui.js';
+import { h, icon, sheet, toast, haptic, confetti, confirmSheet, formSheet, field, chips, empty, li, unlockAudio, bar, stepper, seg, toggleRow } from '../ui.js';
 import { all, get, put, del, setting, setSetting } from '../db.js';
 import { fmt, fmtMax, num, todayStr, addDays, relDay, fmtDate, uid, round, norm, weekDates, daysBetween } from '../util.js';
 import { MUSCLES } from '../data/exercises.js';
-import { allExercises, exById, e1rm, isWork, workouts, activeWorkout, exHistory, lastSession, bestE1RM, progression, warmupSets, weeklyVolume, nextPlanDay, deloadState, deloadActive, deloadSuggestion } from '../core/training.js';
+import { allExercises, exById, e1rm, isWork, workouts, activeWorkout, exHistory, lastSession, bestE1RM, progression, warmupSets, weeklyVolume, nextPlanDay, deloadState, deloadActive, deloadSuggestion, isUni, setUni, normUni, setText, recordFor, exRecords, planMinutes } from '../core/training.js';
 import { volumeTargets } from '../core/settings.js';
 import { startRest, stopRest } from '../timer.js';
 import { lineChart } from '../charts.js';
@@ -29,8 +29,8 @@ export function trainingView() {
       deloadCard(),
       ps.length ? h('div', { class: 'card accent' },
         h('div', { class: 'small muted' }, 'Als Nächstes'),
-        h('div', { class: 'row between' }, h('div', { class: 'mid' }, next.name), deloadActive() ? badge('Deload', 'y') : null),
-        h('div', { class: 'small muted mb' }, next.items.map((i) => exById(i.ex).name).join(' · ') || 'Noch keine Übungen'),
+        h('div', { class: 'row between' }, h('div', { class: 'mid' }, next.name), deloadActive() ? badge('Deload') : null),
+        h('div', { class: 'small muted mb' }, next.items.length ? `${next.items.length} Übungen${planMinutes(next) ? ' · ca. ' + planMinutes(next) + ' Min.' : ''} · ` + next.items.map((i) => exById(i.ex).name).join(', ') : 'Noch keine Übungen'),
         h('button', { class: 'btn primary block', onclick: () => startWorkout(next.id) }, icon('play'), 'Training starten'),
         ps.length > 1 ? h('div', { class: 'chips mt' }, ps.filter((p) => p.id !== next.id).map((p) => h('button', { class: 'chip', onclick: () => startWorkout(p.id) }, p.name))) : null)
         : h('div', { class: 'card accent' },
@@ -45,8 +45,8 @@ export function trainingView() {
       recent.length ? h('div', { class: 'list' }, recent.map((w) => {
         const sets = w.ex.reduce((s, e) => s + e.sets.filter(isWork).length, 0);
         const prs = w.ex.reduce((s, e) => s + e.sets.filter((x) => x.pr).length, 0);
-        return li({ emoji: w.deload ? '🌿' : '🏋️', title: w.name, sub: `${relDay(w.date)} · ${sets} Sätze · ${w.ex.length} Übungen${w.end && w.start ? ' · ' + Math.round((w.end - w.start) / 60000) + ' Min.' : ''}`, right: prs ? badge(`🏆 ${prs}`, 'g') : null, onclick: () => workoutDetail(w) });
-      })) : empty('📈', 'Noch keine Trainings gespeichert.')),
+        return li({ icon: w.deload ? 'leaf' : 'dumbbell', title: w.name, sub: `${relDay(w.date)} · ${sets} Sätze · ${w.ex.length} Übungen${w.end && w.start ? ' · ' + Math.round((w.end - w.start) / 60000) + ' Min.' : ''}`, right: prs ? h('span', { class: 'badge g' }, icon('trophy'), String(prs)) : null, onclick: () => workoutDetail(w) });
+      })) : empty('trend', 'Noch keine Trainings gespeichert.')),
   };
 }
 
@@ -54,8 +54,8 @@ export function trainingView() {
 export function deloadCard() {
   const act = deloadActive();
   if (act) {
-    return h('div', { class: 'card warn' },
-      h('div', { class: 'row mb' }, h('span', { style: { fontSize: '22px' } }, '🌿'), h('div', { class: 'grow' }, h('div', { class: 'bold' }, 'Deload aktiv'), h('div', { class: 'small muted' }, `bis ${fmtDate(act.until)} · Sätze ca. halbiert, Gewicht −10 %`))),
+    return h('div', { class: 'card' },
+      h('div', { class: 'row mb' }, h('span', { class: 'ico-badge', style: { color: '#9be7c4', background: '#9be7c422' } }, icon('leaf')), h('div', { class: 'grow' }, h('div', { class: 'bold' }, 'Deload aktiv'), h('div', { class: 'small muted' }, `bis ${fmtDate(act.until)} · Sätze ca. halbiert, Gewicht −10 %`))),
       h('button', { class: 'btn sm', onclick: async () => {
         if (!await confirmSheet('Deload jetzt beenden?', { ok: 'Beenden' })) return;
         const st = deloadState(); st.history.push({ ...st.active, until: todayStr() }); st.active = null; setSetting('deload', st); refresh();
@@ -64,7 +64,7 @@ export function deloadCard() {
   const sug = deloadSuggestion();
   if (!sug) return null;
   return h('div', { class: 'card warn' },
-    h('div', { class: 'row mb' }, h('span', { style: { fontSize: '22px' } }, '🧭'), h('div', { class: 'bold grow' }, 'Eine leichtere Woche könnte helfen')),
+    h('div', { class: 'row mb' }, h('span', { class: 'yellow' }, icon('compass')), h('div', { class: 'bold grow' }, 'Eine leichtere Woche könnte helfen')),
     h('div', { class: 'small mb' }, 'Mehrere Signale deuten auf Ermüdung hin:'),
     h('ul', { class: 'small', style: { margin: '0 0 10px', paddingLeft: '18px', color: '#c7c7cc' } }, sug.signals.map((s) => h('li', null, s))),
     h('div', { class: 'xs muted mb' }, 'Vorschlag: 5–7 Tage mit etwa halb so vielen Sätzen und ca. 10 % weniger Gewicht. Du entscheidest.'),
@@ -134,7 +134,13 @@ function buildExercise(exId, target, deload, note) {
     let r = prog?.type === 'up' ? t.rmin : (prev?.r ?? t.rmin);
     if (deload && w) w = round(w * 0.9, (ex.inc || 2.5) >= 2.5 ? 2.5 : 1);
     if (deload) r = Math.min(r, t.rmin);
-    sets.push({ w, r, rir: null, wu: false, done: false });
+    const set = { w, r, rir: null, wu: false, done: false };
+    if (isUni(exId)) {
+      const pl = prev?.L, pr = prev?.R;
+      set.L = { w: deload || !pl ? w : (prog?.type === 'up' ? w : pl.w), r: pl && !deload && prog?.type !== 'up' ? pl.r : r };
+      set.R = { w: deload || !pr ? w : (prog?.type === 'up' ? w : pr.w), r: pr && !deload && prog?.type !== 'up' ? pr.r : r };
+    }
+    sets.push(set);
   }
   return { ex: exId, target: t, sets, note: '', planNote: note || '', prog: prog?.text || null, progType: prog?.type || null };
 }
@@ -142,20 +148,41 @@ function buildExercise(exId, target, deload, note) {
 function save(act) { setSetting('activeWorkout', act); }
 
 /* =================== Aktives Training =================== */
+// Fokus auf eine Übung: große ±-Knöpfe, „Letztes Mal“, RIR-Chips, großer Speichern-Knopf.
+const nextOpen = (e) => e.sets.findIndex((s) => !s.done);
+function focusIdx(act) {
+  if (act.focus != null && act.ex[act.focus] && nextOpen(act.ex[act.focus]) >= 0) return act.focus;
+  const i = act.ex.findIndex((e) => nextOpen(e) >= 0);
+  return i >= 0 ? i : (act.focus != null && act.ex[act.focus] ? act.focus : act.ex.length - 1);
+}
+
 function activeView(act) {
   const mins = Math.round((Date.now() - act.start) / 60000);
   const totalSets = act.ex.reduce((s, e) => s + e.sets.length, 0);
   const doneSets = act.ex.reduce((s, e) => s + e.sets.filter((x) => x.done).length, 0);
+  const fi = focusIdx(act);
+  const others = act.ex.map((e, i) => ({ e, i })).filter((x) => x.i !== fi);
+  const upcoming = [...others.filter((x) => x.i > fi && nextOpen(x.e) >= 0), ...others.filter((x) => x.i < fi && nextOpen(x.e) >= 0), ...others.filter((x) => nextOpen(x.e) < 0)];
   return {
     title: act.name,
+    subtitle: h('span', null, `${mins} Min. · ${act.ex.length ? `Übung ${fi + 1} von ${act.ex.length} · ` : ''}${doneSets}/${totalSets} Sätze`, act.deload ? ' · Deload' : ''),
     actions: [h('button', { class: 'btn sm primary', onclick: () => finishWorkout(act) }, 'Fertig')],
     node: h('div', null,
-      h('div', { class: 'row between mb small muted' },
-        h('span', null, `${mins} Min. · ${doneSets}/${totalSets} Sätze`),
-        act.deload ? badge('🌿 Deload', 'y') : null),
       h('div', { class: 'bar thin mb' }, h('i', { style: { width: (totalSets ? doneSets / totalSets * 100 : 0) + '%', background: 'var(--accent)' } })),
-      act.ex.map((e, i) => exerciseCard(act, e, i)),
-      h('button', { class: 'btn block mb', onclick: () => pickExercise((id) => { act.ex.push(buildExercise(id, {}, act.deload)); save(act); refresh(); }) }, icon('plus'), 'Übung hinzufügen'),
+      act.ex.length ? focusCard(act, act.ex[fi], fi) : h('div', { class: 'card' }, empty('dumbbell', 'Noch keine Übung. Füge eine hinzu.')),
+      upcoming.length ? h('div', null,
+        h('div', { class: 'section-t' }, 'Übungen'),
+        h('div', { class: 'list' }, upcoming.map(({ e, i }) => {
+          const ex = exById(e.ex);
+          const d = e.sets.filter((x) => x.done).length;
+          const fin = nextOpen(e) < 0;
+          return h('button', { class: 'li', onclick: () => { haptic(); act.focus = i; save(act); refresh(); window.scrollTo(0, 0); } },
+            h('div', { class: 'ico', style: { color: fin ? 'var(--accent)' : 'var(--muted)' } }, icon(fin ? 'checkCircle' : 'dumbbell')),
+            h('div', { class: 'grow' }, h('div', { class: 't' }, ex.name, isUni(e.ex) ? h('span', { class: 'badge', style: { marginLeft: '6px' } }, 'L/R') : null),
+              h('div', { class: 's' }, `${d}/${e.sets.length} Sätze · ${e.target.rmin}–${e.target.rmax} Wdh.${fin ? ' · erledigt' : ''}`)),
+            h('span', { class: 'chev' }, icon('chev')));
+        }))) : null,
+      h('button', { class: 'btn block mb mt', onclick: () => pickExercise((id) => { act.ex.push(buildExercise(id, {}, act.deload)); act.focus = act.ex.length - 1; save(act); refresh(); }) }, icon('plus'), 'Übung hinzufügen'),
       h('button', { class: 'btn primary block mb', onclick: () => finishWorkout(act) }, icon('check'), 'Training beenden'),
       h('button', { class: 'btn ghost block', onclick: async () => {
         if (await confirmSheet('Training verwerfen? Die Sätze werden nicht gespeichert.', { ok: 'Verwerfen', danger: true })) { setSetting('activeWorkout', null); stopRest(); refresh(); }
@@ -163,77 +190,142 @@ function activeView(act) {
   };
 }
 
-function exerciseCard(act, e, idx) {
+/** Werte für L/R vorbereiten (Standard: beide Seiten gleich) */
+function ensureLR(s) {
+  if (!s.L) s.L = { w: s.w, r: s.r };
+  if (!s.R) s.R = { w: s.w, r: s.r };
+}
+
+/** Steppers für Gewicht und Wiederholungen eines Satzes (auch zum Bearbeiten erledigter Sätze) */
+function setEditor(e, s, onChange = () => {}) {
+  const ex = exById(e.ex);
+  const inc = ex.inc || 2.5;
+  const uni = isUni(e.ex);
+  const split = uni && e.lr;
+  const wSt = (obj, label, small) => stepper({ value: obj.w, step: inc, min: 0, max: 1000, unit: 'kg', dec: 2, small, label: label + ' Gewicht', sub: small ? null : `Schritt ${fmtMax(inc, 2)} kg`, onChange: (v) => { obj.w = v; onChange(); } });
+  const rSt = (obj, label, small) => stepper({ value: obj.r, step: 1, min: 0, max: 100, unit: 'Wdh.', dec: 0, small, label: label + ' Wiederholungen', onChange: (v) => { obj.r = v; onChange(); } });
+  if (split) {
+    ensureLR(s);
+    return h('div', { class: 'lr-grid' },
+      ['L', 'R'].map((side) => h('div', { class: 'lr-col' },
+        h('div', { class: 'lr-h' }, side === 'L' ? 'Links' : 'Rechts'),
+        wSt(s[side], side === 'L' ? 'Links' : 'Rechts', true),
+        rSt(s[side], side === 'L' ? 'Links' : 'Rechts', true))));
+  }
+  return h('div', { class: 'col', style: { gap: '10px' } }, wSt(s, uni ? 'Pro Seite' : '', false), rSt(s, uni ? 'Pro Seite' : '', false));
+}
+function rirChips(e, s, onChange) {
+  const opts = [0, 1, 2, 3, 4];
+  return h('div', null,
+    h('div', { class: 'xs muted', style: { margin: '14px 0 6px' } }, 'RIR (Wdh. im Tank)'),
+    h('div', { class: 'rir-grid' }, opts.map((v) => h('button', {
+      class: 'rir' + (s.rir === v || (v === 4 && s.rir >= 4) ? ' on' : ''), 'aria-label': `RIR ${v === 4 ? '4 oder mehr' : v}`,
+      onclick: () => { haptic(); s.rir = s.rir === v ? null : v; onChange(); },
+    }, v === 4 ? '4+' : String(v)))));
+}
+
+function focusCard(act, e, idx) {
   const ex = exById(e.ex);
   const t = e.target;
   const last = lastSession(e.ex, act.id);
-  return h('div', { class: 'card' },
-    h('div', { class: 'card-h' },
-      h('div', { class: 'grow' },
-        h('h3', null, ex.name),
-        h('div', { class: 'xs muted' }, `${t.sets} × ${t.rmin}–${t.rmax} · RIR ${t.rir ?? '–'} · Pause ${fmtRest(t.rest)}`)),
+  const ni = nextOpen(e);
+  const s = ni >= 0 ? e.sets[ni] : null;
+  const workNo = s ? e.sets.slice(0, ni + 1).filter((x) => !x.wu).length : 0;
+  const workTotal = e.sets.filter((x) => !x.wu).length;
+  const uni = isUni(e.ex);
+  if (s && s.rir === undefined) s.rir = null;
+  if (s && !s.wu && s.rir == null && t.rir != null && !s._rirSet) { s.rir = Math.round(t.rir); s._rirSet = true; }
+  const doneList = e.sets.map((x, i) => ({ x, i })).filter(({ x }) => x.done);
+  let n = 0;
+  const labelOf = (x) => (x.wu ? 'A' : String(e.sets.filter((y, j) => !y.wu && j <= e.sets.indexOf(x)).length));
+  return h('div', { class: 'card focus' },
+    h('div', { class: 'card-h', style: { alignItems: 'flex-start', marginBottom: '2px' } },
+      h('div', { class: 'grow' }, h('h2', { class: 'focus-name' }, ex.name),
+        h('div', { class: 'small muted' }, s ? (s.wu ? `Aufwärmsatz · dann ${workTotal} Arbeitssätze` : `Satz ${workNo} von ${workTotal}`) + ` · Ziel ${t.rmin}–${t.rmax} Wdh.${t.rir != null ? ' · RIR ' + fmtMax(t.rir, 1) : ''}` : `Alle ${workTotal} Sätze erledigt`)),
       h('button', { class: 'icon-btn', 'aria-label': 'Optionen', onclick: () => exerciseMenu(act, e, idx) }, icon('more'))),
-    e.prog ? h('div', { class: 'hint ' + (e.progType === 'up' ? 'up' : e.progType === 'hold' ? 'warn' : '') }, e.progType === 'up' ? '⬆️' : '🎯', h('span', null, e.prog)) : null,
-    e.planNote ? h('div', { class: 'xs muted mb' }, '📝 ' + e.planNote) : null,
-    last ? h('div', { class: 'xs dim mb' }, `Letztes Mal (${relDay(last.date)}): ` + last.sets.map((s) => `${fmtMax(s.w, 2)}×${s.r}`).join(', ')) : null,
-    h('div', { class: 'set-head' }, h('span', { class: 'center' }, 'Satz'), h('span', { class: 'center' }, 'kg'), h('span', { class: 'center' }, 'Wdh.'), h('span', { class: 'center' }, 'RIR'), h('span')),
-    (() => { let n = 0; return e.sets.map((s, si) => setRow(act, e, s, si, s.wu ? 'A' : String(++n))); })(),
-    h('div', { class: 'row mt-s' },
-      h('button', { class: 'btn xs', onclick: () => { const p = e.sets[e.sets.length - 1]; e.sets.push({ w: p?.w ?? null, r: p?.r ?? t.rmin, rir: null, wu: false, done: false }); save(act); refresh(); } }, '+ Satz'),
-      e.sets.length ? h('button', { class: 'btn xs', onclick: () => { e.sets.pop(); save(act); refresh(); } }, '− Satz') : null,
+    e.prog && s && !s.wu ? h('div', { class: 'hint ' + (e.progType === 'up' ? 'up' : '') }, icon(e.progType === 'up' ? 'trend' : 'target'), h('span', null, e.prog)) : null,
+    e.planNote ? h('div', { class: 'xs muted mb row', style: { gap: '6px' } }, icon('note'), e.planNote) : null,
+    last ? h('div', { class: 'last-row' }, h('span', { class: 'xs muted' }, `Letztes Mal · ${relDay(last.date)}`),
+      h('div', { class: 'last-chips' }, last.sets.map((x) => h('span', { class: 'last-chip' }, setText(x, { short: true }))))) : h('div', { class: 'xs muted mt-s' }, 'Erstes Mal – trag einfach ein, was du schaffst.'),
+    s ? h('div', null,
+      uni && !s.wu ? h('div', { class: 'mt' }, seg([{ value: false, label: 'Beide Seiten gleich' }, { value: true, label: 'Links / Rechts' }], !!e.lr, (v) => { e.lr = v; if (v) ensureLR(s); save(act); refresh(); })) : null,
+      h('div', { class: 'mt' }, setEditor(e, s, () => save(act))),
+      s.wu ? null : rirChips(e, s, () => { save(act); refresh(); }),
+      h('button', { class: 'btn primary block save-set', onclick: () => saveSet(act, e, s) }, icon('check'), s.wu ? 'Aufwärmsatz speichern' : `Satz ${workNo} speichern`))
+      : h('div', { class: 'hint up mt' }, icon('checkCircle'), h('span', null, 'Übung geschafft. Weiter mit der nächsten unten oder einen Satz anhängen.')),
+    doneList.length ? h('div', { class: 'done-sets' }, doneList.map(({ x }) => h('button', { class: 'done-set', onclick: () => editDoneSet(act, e, x) },
+      h('span', { class: 'ds-no' + (x.wu ? ' wu' : '') }, labelOf(x)),
+      h('span', { class: 'grow bold' }, setText(x)),
+      x.pr ? h('span', { class: 'acc', title: 'Rekord' }, icon('trophy')) : null,
+      x.rir != null && !x.wu ? h('span', { class: 'xs muted' }, 'RIR ' + fmtMax(x.rir, 1)) : null))) : null,
+    h('div', { class: 'row mt-s', style: { gap: '8px' } },
+      h('button', { class: 'btn xs', onclick: () => { const p = e.sets.filter((x) => !x.wu).at(-1); const ns = { w: p?.w ?? null, r: p?.r ?? t.rmin, rir: null, wu: false, done: false }; if (p?.L) { ns.L = { ...p.L }; ns.R = { ...p.R }; } e.sets.push(ns); save(act); refresh(); } }, '+ Satz'),
+      e.sets.some((x) => !x.done) ? h('button', { class: 'btn xs', onclick: () => { const i = e.sets.map((x) => x.done).lastIndexOf(false); if (i >= 0) e.sets.splice(i, 1); save(act); refresh(); } }, '− Satz') : null,
       h('span', { class: 'grow' }),
-      h('button', { class: 'btn xs', onclick: () => warmupSheet(act, e) }, '🔥 Aufwärmen')),
-    e.note ? h('div', { class: 'xs muted mt-s' }, '🗒 ' + e.note) : null);
+      h('button', { class: 'btn xs', onclick: () => warmupSheet(act, e) }, icon('flame'), 'Aufwärmen')),
+    e.note ? h('div', { class: 'xs muted mt-s row', style: { gap: '6px' } }, icon('note'), e.note) : null);
 }
 
-function setRow(act, e, s, si, label) {
-  const inp = (key, mode, ph) => h('input', {
-    type: 'text', inputmode: mode, value: s[key] ?? '', placeholder: ph ?? '',
-    onfocus: (ev) => ev.target.select(),
-    oninput: (ev) => { s[key] = num(ev.target.value); save(act); },
-  });
-  return h('div', { class: 'set-row' + (s.done ? ' done' : '') },
-    h('button', { class: 'no' + (s.wu ? ' wu' : ''), title: 'Aufwärmsatz umschalten', onclick: () => { s.wu = !s.wu; haptic(); save(act); refresh(); } }, label),
-    inp('w', 'decimal', '–'),
-    inp('r', 'numeric', String(e.target.rmin)),
-    inp('rir', 'decimal', e.target.rir != null ? String(e.target.rir) : ''),
-    h('button', { class: 'done-btn', 'aria-label': 'Satz erledigt', onclick: () => toggleDone(act, e, s) }, icon('check')));
-}
-
-function toggleDone(act, e, s) {
+function saveSet(act, e, s) {
   unlockAudio();
-  s.done = !s.done;
-  if (s.done) {
-    if (s.r == null) s.r = e.target.rmin;
-    haptic('success');
-    if (!s.wu && s.w && s.r) {
-      const best = bestE1RM(e.ex, act.id);
-      const cur = Math.max(0, ...act.ex.filter((x) => x.ex === e.ex).flatMap((x) => x.sets.filter((y) => y !== s && y.pr)).map((y) => e1rm(y.w, y.r)));
-      const v = e1rm(s.w, s.r);
-      if (best > 0 && v > best && v > cur) {
-        s.pr = true;
-        confetti();
-        toast(`🏆 Neuer Rekord! ${exById(e.ex).name}: 1RM ≈ ${fmtMax(v, 1)} kg`, 3500);
-      }
-    }
-    const isLast = e.sets.every((x) => x.done);
-    startRest(isLast ? Math.min(e.target.rest, 120) : e.target.rest, isLast ? 'Nächste Übung' : exById(e.ex).name);
-  } else { s.pr = false; }
+  if (s.r == null) s.r = e.target.rmin;
+  if (isUni(e.ex) && !s.wu) {
+    if (!e.lr) { s.L = { w: s.w, r: s.r }; s.R = { w: s.w, r: s.r }; }
+    else { ensureLR(s); }
+    normUni(s);
+  }
+  if (s.w == null && !s.wu) s.w = 0;
+  s.done = true;
+  delete s._rirSet;
+  haptic('success');
+  if (!s.wu && s.r) {
+    const others = act.ex.filter((x) => x.ex === e.ex).flatMap((x) => x.sets.filter((y) => y.done && !y.wu && y !== s));
+    const rec = recordFor(e.ex, s, act.id, others);
+    if (rec) { s.pr = true; confetti(); toast(`Rekord! ${exById(e.ex).name}: ${rec.text.split(': ')[1]}`, 3500); }
+  }
+  // nächsten Arbeitssatz mit dem gerade benutzten Gewicht vorbelegen
+  const nx = e.sets.find((x) => !x.done && !x.wu);
+  if (nx && !s.wu) {
+    nx.w = s.w;
+    if (s.L && nx) { nx.L = { w: s.L.w, r: nx.L?.r ?? nx.r ?? s.L.r }; nx.R = { w: s.R.w, r: nx.R?.r ?? nx.r ?? s.R.r }; }
+  }
+  const isLast = e.sets.every((x) => x.done);
+  startRest(s.wu ? 60 : isLast ? Math.min(e.target.rest, 120) : e.target.rest, isLast ? 'Nächste Übung' : exById(e.ex).name);
+  if (isLast) { act.focus = null; act.focus = focusIdx(act); }
   save(act); refresh();
+}
+
+function editDoneSet(act, e, s) {
+  const copy = structuredClone(s);
+  const sh = sheet(s.wu ? 'Aufwärmsatz' : 'Satz bearbeiten', () => h('div', null,
+    isUni(e.ex) && !s.wu ? h('div', { class: 'mb' }, seg([{ value: false, label: 'Beide gleich' }, { value: true, label: 'Links / Rechts' }], !!e.lr, (v) => { e.lr = v; ensureLR(copy); sh.refresh(); })) : null,
+    setEditor(e, copy),
+    s.wu ? null : rirChips(e, copy, () => sh.refresh()),
+    h('button', { class: 'btn primary block mt', onclick: () => {
+      if (isUni(e.ex) && !copy.wu) { if (!e.lr) { copy.L = { w: copy.w, r: copy.r }; copy.R = { w: copy.w, r: copy.r }; } normUni(copy); }
+      Object.assign(s, copy); save(act); sh.close(); refresh();
+    } }, 'Speichern'),
+    h('button', { class: 'btn block mt-s', onclick: () => { s.done = false; s.pr = false; save(act); sh.close(); refresh(); } }, icon('refresh'), 'Wieder offen'),
+    h('button', { class: 'btn danger block mt-s', onclick: () => { e.sets.splice(e.sets.indexOf(s), 1); save(act); sh.close(); refresh(); } }, icon('trash'), 'Satz löschen')));
 }
 
 function exerciseMenu(act, e, idx) {
   const ex = exById(e.ex);
   const s = sheet(ex.name, () => h('div', null,
     ex.note ? h('div', { class: 'card' }, h('div', { class: 'small bold mb' }, 'Technik'), h('p', { class: 'small', style: { color: '#c7c7cc' } }, ex.note)) : null,
+    h('div', { class: 'card tight' }, toggleRow('Einseitig (Links/Rechts pro Satz)', isUni(e.ex), (on) => {
+      setUni(e.ex, on);
+      for (const x of e.sets.filter((y) => !y.done)) { if (on) ensureLR(x); else { delete x.L; delete x.R; } }
+      save(act); s.refresh(); refresh();
+    }, 'Für einarmige/einbeinige Übungen. Standard: beide Seiten gleich, bei Bedarf getrennt.')),
     h('div', { class: 'list' },
-      li({ emoji: '🎯', title: 'Ziel ändern', sub: `${e.target.sets} × ${e.target.rmin}–${e.target.rmax} · RIR ${e.target.rir} · ${fmtRest(e.target.rest)}`, onclick: () => { s.close(); editTarget(e.target, () => { save(act); refresh(); }); } }),
-      li({ emoji: '🗒', title: 'Notiz', sub: e.note || 'z. B. Sitzposition, Griff', onclick: () => { s.close(); formSheet('Notiz', [{ key: 'n', label: 'Notiz', type: 'textarea', value: e.note }], (v) => { e.note = v.n; save(act); refresh(); }); } }),
-      li({ emoji: '📈', title: 'Verlauf', onclick: () => { s.close(); exerciseDetail(e.ex); } }),
-      idx > 0 ? li({ emoji: '⬆️', title: 'Nach oben', onclick: () => { act.ex.splice(idx - 1, 0, act.ex.splice(idx, 1)[0]); save(act); s.close(); refresh(); } }) : null,
-      idx < act.ex.length - 1 ? li({ emoji: '⬇️', title: 'Nach unten', onclick: () => { act.ex.splice(idx + 1, 0, act.ex.splice(idx, 1)[0]); save(act); s.close(); refresh(); } }) : null,
-      li({ emoji: '🔁', title: 'Übung tauschen', onclick: () => { s.close(); pickExercise((id) => { act.ex[idx] = buildExercise(id, e.target, act.deload); save(act); refresh(); }); } }),
-      li({ emoji: '🗑', title: 'Aus diesem Training entfernen', onclick: () => { act.ex.splice(idx, 1); save(act); s.close(); refresh(); } }))));
+      li({ icon: 'target', title: 'Ziel ändern', sub: `${e.target.sets} × ${e.target.rmin}–${e.target.rmax} · RIR ${e.target.rir} · ${fmtRest(e.target.rest)}`, onclick: () => { s.close(); editTarget(e.target, () => { save(act); refresh(); }); } }),
+      li({ icon: 'note', title: 'Notiz', sub: e.note || 'z. B. Sitzposition, Griff', onclick: () => { s.close(); formSheet('Notiz', [{ key: 'n', label: 'Notiz', type: 'textarea', value: e.note }], (v) => { e.note = v.n; save(act); refresh(); }); } }),
+      li({ icon: 'trend', title: 'Verlauf & Rekorde', onclick: () => { s.close(); exerciseDetail(e.ex); } }),
+      idx > 0 ? li({ icon: 'up', title: 'Nach oben', onclick: () => { act.ex.splice(idx - 1, 0, act.ex.splice(idx, 1)[0]); act.focus = idx - 1; save(act); s.close(); refresh(); } }) : null,
+      idx < act.ex.length - 1 ? li({ icon: 'down', title: 'Nach unten', onclick: () => { act.ex.splice(idx + 1, 0, act.ex.splice(idx, 1)[0]); act.focus = idx + 1; save(act); s.close(); refresh(); } }) : null,
+      li({ icon: 'swap', title: 'Übung tauschen', onclick: () => { s.close(); pickExercise((id) => { act.ex[idx] = buildExercise(id, e.target, act.deload); save(act); refresh(); }); } }),
+      li({ icon: 'trash', title: 'Aus diesem Training entfernen', onclick: () => { act.ex.splice(idx, 1); act.focus = null; save(act); s.close(); refresh(); } }))));
 }
 
 function warmupSheet(act, e) {
@@ -274,12 +366,12 @@ function finishWorkout(act) {
     w.end = Date.now();
     w.check = { energy: v.energy, joints: v.joints, soreness: v.soreness, motivation: v.motivation };
     w.note = v.note;
-    w.ex = w.ex.map((e) => ({ ex: e.ex, target: e.target, note: e.note, sets: e.sets.filter((s) => s.done) })).filter((e) => e.sets.length);
+    w.ex = w.ex.map((e) => ({ ex: e.ex, target: e.target, note: e.note, sets: e.sets.filter((s) => s.done).map(({ _rirSet, ...x }) => x) })).filter((e) => e.sets.length);
     put('workouts', w);
     setSetting('activeWorkout', null);
     stopRest();
     const prs = w.ex.reduce((s, e) => s + e.sets.filter((x) => x.pr).length, 0);
-    toast(prs ? `Gespeichert · ${prs} neue Rekorde 🏆` : 'Training gespeichert 💪', 3000);
+    toast(prs ? `Gespeichert · ${prs} ${prs === 1 ? 'neuer Rekord' : 'neue Rekorde'}` : 'Training gespeichert. Stark!', 3000);
     refresh();
   }, { saveLabel: 'Training speichern' });
 }
@@ -290,8 +382,8 @@ function workoutDetail(w) {
     h('div', { class: 'small muted mb' }, `${fmtDate(w.date, { weekday: 'long', day: 'numeric', month: 'long' })}${w.deload ? ' · Deload' : ''}`),
     w.ex.map((e) => h('div', { class: 'card' },
       h('div', { class: 'bold mb' }, exById(e.ex).name),
-      e.sets.map((x, i) => h('div', { class: 'kv' }, h('span', { class: x.wu ? 'yellow' : 'muted' }, x.wu ? 'Aufwärmen' : `Satz ${i + 1 - e.sets.filter((y, j) => j < i && y.wu).length}`),
-        h('span', { class: 'v' }, `${fmtMax(x.w, 2)} kg × ${x.r}${x.rir != null ? ' @ RIR ' + fmtMax(x.rir, 1) : ''}${x.pr ? ' 🏆' : ''}`))),
+      e.sets.map((x, i) => h('div', { class: 'kv' }, h('span', { class: x.wu ? 'blue' : 'muted' }, x.wu ? 'Aufwärmen' : `Satz ${i + 1 - e.sets.filter((y, j) => j < i && y.wu).length}`),
+        h('span', { class: 'v row', style: { gap: '6px' } }, `${setText(x)}${x.rir != null ? ' @ RIR ' + fmtMax(x.rir, 1) : ''}`, x.pr ? h('span', { class: 'acc inl-ico' }, icon('trophy')) : null))),
       e.note ? h('div', { class: 'xs muted mt-s' }, e.note) : null)),
     w.check ? h('div', { class: 'card' }, h('div', { class: 'bold mb' }, 'Check'),
       h('div', { class: 'small' }, `Energie ${w.check.energy}/5 · Gelenke ${w.check.joints}/5 · Muskelkater ${w.check.soreness}/5 · Motivation ${w.check.motivation}/5`),
@@ -310,7 +402,7 @@ export function plansView() {
         h('button', { class: 'grow', style: { textAlign: 'left' }, onclick: () => go('training/plan/' + p.id) },
           h('div', { class: 't' }, p.name), h('div', { class: 's' }, `${p.items.length} Übungen · ${p.items.reduce((s, x) => s + (x.sets || 0), 0)} Sätze`)),
         i > 0 ? h('button', { class: 'icon-btn', onclick: () => { swapOrder(ps, i, i - 1); } }, icon('up')) : null,
-        h('button', { class: 'icon-btn', onclick: () => go('training/plan/' + p.id) }, icon('edit'))))) : empty('🗓', 'Noch keine Trainingstage.'),
+        h('button', { class: 'icon-btn', onclick: () => go('training/plan/' + p.id) }, icon('edit'))))) : empty('cal', 'Noch keine Trainingstage.'),
       h('button', { class: 'btn primary block', onclick: () => formSheet('Neuer Trainingstag', [{ key: 'name', label: 'Name', placeholder: 'z. B. Push A' }], (v) => {
         if (!v.name.trim()) return false;
         const p = put('plans', { name: v.name.trim(), order: ps.length, items: [] });
@@ -327,7 +419,7 @@ function swapOrder(ps, a, b) {
 export function planEditView(p) {
   const id = p.sub.split('/')[1];
   const plan = get('plans', id);
-  if (!plan) return { title: 'Nicht gefunden', back: 'training/plaene', node: empty('🤷', 'Dieser Trainingstag existiert nicht mehr.') };
+  if (!plan) return { title: 'Nicht gefunden', back: 'training/plaene', node: empty('info', 'Dieser Trainingstag existiert nicht mehr.') };
   const savePlan = () => { put('plans', plan); refresh(); };
   return {
     title: plan.name, back: 'training/plaene',
@@ -335,10 +427,10 @@ export function planEditView(p) {
     node: h('div', null,
       plan.items.length ? h('div', { class: 'list' }, plan.items.map((it, i) => h('div', { class: 'li' },
         h('button', { class: 'grow', style: { textAlign: 'left' }, onclick: () => editTarget(it, savePlan, true) },
-          h('div', { class: 't' }, exById(it.ex).name),
+          h('div', { class: 't' }, exById(it.ex).name, isUni(it.ex) ? h('span', { class: 'badge', style: { marginLeft: '6px' } }, 'L/R') : null),
           h('div', { class: 's' }, `${it.sets} × ${it.rmin}–${it.rmax} · RIR ${it.rir} · Pause ${fmtRest(it.rest)}${it.note ? ' · ' + it.note : ''}`)),
         i > 0 ? h('button', { class: 'icon-btn', onclick: () => { plan.items.splice(i - 1, 0, plan.items.splice(i, 1)[0]); savePlan(); } }, icon('up')) : null,
-        h('button', { class: 'icon-btn', onclick: () => { plan.items.splice(i, 1); savePlan(); } }, icon('x'))))) : empty('🏋️', 'Füge Übungen hinzu.'),
+        h('button', { class: 'icon-btn', onclick: () => { plan.items.splice(i, 1); savePlan(); } }, icon('x'))))) : empty('dumbbell', 'Füge Übungen hinzu.'),
       h('button', { class: 'btn primary block mb', onclick: () => pickExercise((exId) => { const it = { id: uid(), ex: exId, ...DEFAULT_TARGET }; plan.items.push(it); savePlan(); editTarget(it, savePlan, true); }) }, icon('plus'), 'Übung hinzufügen'),
       h('button', { class: 'btn block mb', onclick: () => startWorkout(plan.id) }, icon('play'), 'Diesen Tag jetzt trainieren'),
       h('button', { class: 'btn danger block', onclick: async () => { if (await confirmSheet(`„${plan.name}“ löschen? Gespeicherte Trainings bleiben erhalten.`, { ok: 'Löschen', danger: true })) { del('plans', plan.id); go('training/plaene'); } } }, 'Trainingstag löschen')),
@@ -373,7 +465,7 @@ export function pickExercise(onPick) {
     const words = norm(st.q).split(/\s+/).filter(Boolean);
     const list = allExercises().filter((e) => (st.m === 'all' || e.primary.includes(st.m) || e.secondary.includes(st.m)) && words.every((w) => norm(e.name).includes(w)));
     listEl.replaceChildren(list.length ? h('div', { class: 'list' }, list.map((e) => h('button', { class: 'li', onclick: () => { haptic(); s.close(); onPick(e.id); } },
-      h('div', { class: 'grow' }, h('div', { class: 't' }, e.name), h('div', { class: 's' }, e.primary.map((m) => MUSCLES[m]).join(', ') + (e.equip ? ' · ' + e.equip : '')))))) : empty('🔍', 'Nichts gefunden.'));
+      h('div', { class: 'grow' }, h('div', { class: 't' }, e.name), h('div', { class: 's' }, e.primary.map((m) => MUSCLES[m]).join(', ') + (e.equip ? ' · ' + e.equip : '')))))) : empty('search', 'Nichts gefunden.'));
   }
   draw();
 }
@@ -387,29 +479,49 @@ export function exercisesView() {
     node: h('div', null,
       h('div', { class: 'mb' }, chips([{ value: 'all', label: 'Alle' }, ...Object.entries(MUSCLES).map(([k, l]) => ({ value: k, label: l }))], st.m, (v) => { st.m = v; refresh(); })),
       h('div', { class: 'list' }, list.map((e) => {
-        const best = bestE1RM(e.id);
-        return li({ title: e.name, sub: e.primary.map((m) => MUSCLES[m]).join(', ') + (e.secondary.length ? ' (+ ' + e.secondary.map((m) => MUSCLES[m]).join(', ') + ')' : ''), right: best ? h('span', { class: 'small muted num' }, fmtMax(best, 0) + ' kg') : null, onclick: () => exerciseDetail(e.id) });
+        const top = exRecords(e.id).top;
+        return li({ title: e.name, sub: e.primary.map((m) => MUSCLES[m]).join(', ') + (e.secondary.length ? ' (+ ' + e.secondary.map((m) => MUSCLES[m]).join(', ') + ')' : ''), right: top ? h('span', { class: 'small muted num' }, setText(top.set || top, { short: true })) : null, onclick: () => exerciseDetail(e.id) });
       }))),
   };
 }
 
+/** Echte Kennzahlen je Einheit für das Diagramm */
+export const EX_METRICS = {
+  top: { label: 'Gewicht', unit: 'kg', dec: 1, get: (x) => x.top, hint: 'Schwerstes Gewicht pro Einheit' },
+  volume: { label: 'Volumen', unit: 'kg', dec: 0, get: (x) => x.volume, hint: 'Gewicht × Wdh., alle Arbeitssätze' },
+  reps: { label: 'Wdh.', unit: '', dec: 0, get: (x) => x.reps, hint: 'Wiederholungen gesamt pro Einheit' },
+  e1rm: { label: '1RM (geschätzt)', unit: 'kg', dec: 1, get: (x) => x.best, hint: 'Nur eine Schätzung aus Gewicht und Wdh. – kein echter Rekord' },
+};
+export function exerciseChart(hist, metric = 'top') {
+  const m = EX_METRICS[metric] || EX_METRICS.top;
+  return h('div', null,
+    lineChart([{ points: hist.map((x) => ({ x: x.date, y: m.get(x), note: x.sets.map((s) => setText(s, { short: true })).join(', ') })), color: 'var(--accent)', dots: true, fill: true }], { unit: m.unit, dec: m.dec, hint: m.hint + ' · antippen für Sätze' }));
+}
+
+let detailMetric = 'top';
 export function exerciseDetail(exId) {
   const ex = exById(exId);
   const hist = exHistory(exId);
-  const best = hist.length ? hist.reduce((a, b) => (b.best > a.best ? b : a)) : null;
-  const heaviest = hist.length ? Math.max(...hist.map((x) => x.top)) : null;
-  sheet(ex.name, () => h('div', null,
+  const rec = exRecords(exId);
+  const bestVol = hist.length ? hist.reduce((a, b) => (b.volume > a.volume ? b : a)) : null;
+  const s = sheet(ex.name, () => h('div', null,
     h('div', { class: 'small muted mb' }, [ex.primary.map((m) => MUSCLES[m]).join(', '), ex.secondary.length ? 'indirekt: ' + ex.secondary.map((m) => MUSCLES[m]).join(', ') : null, ex.equip].filter(Boolean).join(' · ')),
     ex.note ? h('div', { class: 'card' }, h('div', { class: 'small bold mb' }, 'Technik'), h('p', { class: 'small', style: { color: '#c7c7cc', lineHeight: 1.5 } }, ex.note)) : null,
     hist.length ? h('div', null,
       h('div', { class: 'grid2 mb' },
-        h('div', { class: 'card tight', style: { marginBottom: 0 } }, h('div', { class: 'xs muted' }, 'Bestes 1RM (geschätzt)'), h('div', { class: 'mid' }, fmtMax(best.best, 1) + ' kg'), h('div', { class: 'xs muted' }, relDay(best.date))),
-        h('div', { class: 'card tight', style: { marginBottom: 0 } }, h('div', { class: 'xs muted' }, 'Schwerstes Gewicht'), h('div', { class: 'mid' }, fmtMax(heaviest, 2) + ' kg'), h('div', { class: 'xs muted' }, `${hist.length} Einheiten`))),
-      h('div', { class: 'card' }, h('h3', { class: 'h3 mb' }, 'Geschätztes 1RM'),
-        lineChart([{ points: hist.map((x) => ({ x: x.date, y: x.best, note: x.sets.map((s) => `${fmtMax(s.w, 2)}×${s.r}`).join(', ') })), color: 'var(--accent)', dots: true, fill: true }], { unit: 'kg', dec: 1 })),
+        h('div', { class: 'card tight', style: { marginBottom: 0 } }, h('div', { class: 'xs muted row', style: { gap: '5px' } }, icon('trophy'), 'Rekord (schwerster Satz)'), h('div', { class: 'mid' }, setText(rec.top.set || rec.top)), h('div', { class: 'xs muted' }, relDay(rec.top.date))),
+        h('div', { class: 'card tight', style: { marginBottom: 0 } }, h('div', { class: 'xs muted' }, 'Bestes Volumen'), h('div', { class: 'mid' }, fmt(bestVol.volume) + ' kg'), h('div', { class: 'xs muted' }, `${relDay(bestVol.date)} · ${hist.length} Einheiten`))),
+      h('div', { class: 'card' },
+        h('div', { class: 'card-h' }, h('h3', null, 'Verlauf')),
+        h('div', { class: 'mb' }, seg(Object.entries(EX_METRICS).map(([value, m]) => ({ value, label: m.label === '1RM (geschätzt)' ? '1RM ≈' : m.label })), detailMetric, (v) => { detailMetric = v; s.refresh(); })),
+        exerciseChart(hist, detailMetric)),
+      rec.repsAt.length > 1 ? h('div', { class: 'card' }, h('h3', { class: 'h3 mb' }, 'Beste Wiederholungen je Gewicht'),
+        [...rec.repsAt].sort((a, b) => b.w - a.w).slice(0, 6).map((x) => h('div', { class: 'kv' }, h('span', null, fmtMax(x.w, 2) + ' kg'), h('span', { class: 'v' }, `${x.r} Wdh. `, h('span', { class: 'xs muted' }, relDay(x.date)))))) : null,
       h('div', { class: 'card' }, h('h3', { class: 'h3 mb' }, 'Letzte Einheiten'),
-        [...hist].reverse().slice(0, 8).map((x) => h('div', { class: 'kv' }, h('span', { class: 'muted' }, relDay(x.date)), h('span', { class: 'v small' }, x.sets.map((s) => `${fmtMax(s.w, 2)}×${s.r}`).join('  ')))))) : h('div', { class: 'small muted mb' }, 'Noch keine Sätze geloggt.'),
+        [...hist].reverse().slice(0, 10).map((x) => h('div', { class: 'kv' }, h('span', { class: 'muted' }, relDay(x.date)), h('span', { class: 'v small', style: { textAlign: 'right' } }, x.sets.map((y) => setText(y, { short: true })).join('  ')))))) : h('div', { class: 'small muted mb' }, 'Noch keine Sätze geloggt.'),
+    h('div', { class: 'card tight' }, toggleRow('Einseitig (Links/Rechts pro Satz)', isUni(exId), (on) => { setUni(exId, on); s.refresh(); }, 'Für einarmige oder einbeinige Übungen')),
     h('button', { class: 'btn block mt', onclick: () => editExercise(ex, () => refresh()) }, icon('edit'), ex.src === 'base' ? 'Anpassen (eigene Kopie)' : 'Bearbeiten')));
+  return s;
 }
 
 export function editExercise(existing, after) {

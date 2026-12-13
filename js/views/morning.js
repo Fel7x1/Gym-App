@@ -42,13 +42,14 @@ export function morningMissing(date = todayStr()) {
 export function maybeShowMorning() {
   const now = new Date();
   const date = todayStr();
-  if (!prefs().popup) return;
-  if (now.getHours() < 4 || now.getHours() >= 11) return;
-  if (setting('morningShown', null) === date) return;
+  if (!prefs().popup) return false;
+  if (now.getHours() < 4 || now.getHours() >= 11) return false;
+  if (setting('morningShown', null) === date) return false;
   const m = morningMissing(date);
-  if (!m.sleep && !m.weight) return;
+  if (!m.sleep && !m.weight) return false;
   setSetting('morningShown', date);
   openMorning();
+  return true;
 }
 
 export function openMorning(date = todayStr()) {
@@ -63,14 +64,14 @@ export function openMorning(date = todayStr()) {
   const p = prefs();
   const s = sheet(greeting(), () => h('div', null,
     p.verse ? h('div', { class: 'morning-sec' }, verseCard(date, { compact: true })) : null,
-    h('div', { class: 'section-t' }, '😴 Schlaf letzte Nacht'),
+    h('div', { class: 'section-t' }, 'Schlaf letzte Nacht'),
     h('div', { class: 'grid2' },
       field({ key: 'bed', label: 'Eingeschlafen', type: 'time', onInput: upd }, vals),
       field({ key: 'wake', label: 'Aufgewacht', type: 'time', onInput: upd }, vals)),
     h('div', { class: 'small muted mb', id: 'm-calc' }, calcText()),
     field({ key: 'h', label: 'Schlafdauer anpassen (optional, Stunden)', type: 'number' }, vals),
     field({ key: 'q', label: 'Schlafqualität (1 = schlecht, 5 = super)', type: 'scale' }, vals),
-    h('div', { class: 'section-t' }, '⚖️ Gewicht'),
+    h('div', { class: 'section-t' }, 'Gewicht'),
     field({ key: 'w', label: 'Gewicht morgens (kg)', type: 'number', hint: 'Nüchtern, nach dem Toilettengang.' }, vals),
     h('button', { class: 'btn primary block mt', onclick: save }, 'Speichern'),
     h('button', { class: 'btn ghost block mt-s', onclick: () => { s.close(); toast('Später – die Karte bleibt auf „Heute“'); } }, 'Später')));
@@ -97,5 +98,5 @@ export function morningReminder(date = todayStr()) {
   if (!m.sleep && !m.weight) return null;
   if (new Date().getHours() >= 20) return null;
   const what = [m.sleep ? 'Schlaf' : null, m.weight ? 'Gewicht' : null].filter(Boolean).join(' & ');
-  return { emoji: '🌅', title: 'Morgen-Check', sub: `${what} noch eintragen`, onclick: () => openMorning(date) };
+  return { icon: 'sunrise', title: 'Morgen-Check', sub: `${what} noch eintragen`, onclick: () => openMorning(date) };
 }

@@ -1,5 +1,5 @@
 // Fortschrittsfotos: fester Foto-Tag pro Woche, lokal gespeichert (komprimiert), Vergleich.
-import { h, icon, sheet, toast, haptic, confirmSheet, chips, seg, empty } from '../ui.js';
+import { h, icon, sheet, toast, haptic, confirmSheet, chips, seg, empty, badgeIcon } from '../ui.js';
 import { all, get, put, del, setting, setSetting, putBlob, getBlob, delBlob, day } from '../db.js';
 import { todayStr, weekdayIdx, WD_LONG, fmtDate, fmtMax, addDays, daysBetween } from '../util.js';
 import { avg7 } from '../core/insights.js';
@@ -20,7 +20,7 @@ export function photoReminder(date = todayStr()) {
   const p = photoPrefs();
   if (p.day == null || weekdayIdx(date) !== p.day) return null;
   if (photos().some((x) => x.date === date)) return null;
-  return { emoji: '📸', title: 'Foto-Tag', sub: 'Fortschrittsfotos: gleiches Licht, gleiche Pose, morgens', onclick: () => openCapture(date) };
+  return { icon: 'camera', title: 'Foto-Tag', sub: 'Fortschrittsfotos: gleiches Licht, gleiche Pose, morgens', onclick: () => openCapture(date) };
 }
 
 /* ---------- Bild verkleinern ---------- */
@@ -167,7 +167,7 @@ export function photosView() {
     title: 'Fortschrittsfotos', back: 'fortschritt',
     node: h('div', null,
       h('div', { class: 'card accent' },
-        h('div', { class: 'row' }, h('span', { style: { fontSize: '26px' } }, '📸'),
+        h('div', { class: 'row' }, badgeIcon('camera', '#5ee6b5'),
           h('div', { class: 'grow' },
             h('div', { class: 'bold' }, p.day == null ? 'Foto-Tag festlegen' : `Foto-Tag: ${WD_LONG[p.day]}`),
             h('div', { class: 'small muted' }, p.day == null ? 'Einmal pro Woche, am selben Tag – die App erinnert dich.' : nextDay === today ? 'Heute ist Foto-Tag.' : `Nächster: ${fmtDate(nextDay)}`))),
@@ -182,7 +182,7 @@ export function photosView() {
         h('div', { class: 'photo-grid' }, POSES.map((pose) => {
           const ph = photoFor(d, pose.id);
           return ph ? h('button', { onclick: () => openPhoto(ph) }, h('img', { src: ph.thumb, alt: pose.label }), h('span', { class: 'lab' }, pose.label)) : h('div');
-        })))) : empty('📸', 'Noch keine Fotos.'),
+        })))) : empty('camera', 'Noch keine Fotos.'),
       h('div', { class: 'xs muted center mt' }, `${list.length} Fotos · ca. ${fmtMax(size / 1048576, 1)} MB auf diesem Gerät. Fotos sind nur im Backup, wenn du es dort einschaltest.`)),
   };
 }
