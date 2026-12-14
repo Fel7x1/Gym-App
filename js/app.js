@@ -18,7 +18,7 @@ import { sleepPage, caffeinePage, supplementsPage } from './views/lifestyle.js';
 import { shoppingView } from './views/shopping.js';
 import { bloodView, measuresView } from './views/health.js';
 
-window.APP_VERSION = '1.2.0';
+window.APP_VERSION = '1.2.1';
 
 route('heute', () => ({ ...todayHeader(), node: todayView() }));
 route('ernaehrung', nutritionView);
@@ -52,18 +52,22 @@ function seed() {
   setSetting('seeded', true);
 }
 
+const safe = (fn) => { try { return fn(); } catch (e) { console.error(e); return false; } };
+
 async function main() {
+  registerSW(); // zuerst, damit Updates auch ankommen, wenn später etwas schiefgeht
   try {
-    await openDB();
+    await Promise.race([openDB(), new Promise((_, rej) => setTimeout(() => rej(new Error('Datenbank antwortet nicht (Zeitüberschreitung). App ganz schließen und neu öffnen.')), 10000))]);
   } catch (e) {
-    document.getElementById('view').textContent = 'Datenbank konnte nicht geöffnet werden: ' + e.message;
+    window.__boot?.fail?.('Datenbank konnte nicht geöffnet werden: ' + e.message);
     return;
   }
-  seed();
+  safe(seed);
   render(false);
-  resumeTimer();
-  setTimeout(() => { if (!maybeShowMorning()) maybeShowEvening(); }, 400);
-  requestPersist().then((ok) => setSetting('persisted', ok));
+  if (window.__boot) { window.__boot.ok = true; document.getElementById('boot-fail')?.remove(); }
+  safe(resumeTimer);
+  setTimeout(() => safe(() => { if (!maybeShowMorning()) maybeShowEvening(); }), 400);
+  requestPersist().then((ok) => setSetting('persisted', ok)).catch(() => {});
 
   // Neu zeichnen, wenn die App wieder in den Vordergrund kommt (z. B. neuer Tag)
   let lastDay = new Date().toDateString();
@@ -71,9 +75,11 @@ async function main() {
     if (document.hidden) return;
     if (new Date().toDateString() !== lastDay) { lastDay = new Date().toDateString(); render(); }
     else if (location.hash.slice(1) === '' || location.hash === '#heute') render(); // Begrüßung/Uhrzeit aktualisieren
-    if (!maybeShowMorning()) maybeShowEvening();
+    safe(() => { if (!maybeShowMorning()) maybeShowEvening(); });
   });
+}
 
+function registerSW() {
   if ('serviceWorker' in navigator && location.protocol === 'https:') {
     navigator.serviceWorker.register('sw.js').then((reg) => {
       reg.addEventListener('updatefound', () => {
