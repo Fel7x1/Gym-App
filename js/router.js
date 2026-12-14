@@ -13,6 +13,8 @@ export const TABS = [
 ];
 
 export function route(path, fn) { routes[path] = fn; }
+/** Start-Protokoll (siehe index.html): merkt sich, wo die App gerade ist */
+export const step = (s) => window.__boot?.step?.(s);
 
 export function go(path) {
   if (location.hash.slice(1) === path) render();
@@ -35,7 +37,9 @@ export function render(keepScroll = true) {
   const same = current === p.raw;
   const y = window.scrollY;
   let out;
+  step('view:' + p.raw);
   try { out = fn(p); } catch (e) { console.error(e); out = errorView(e, p); }
+  step('draw:' + p.raw);
   top.replaceChildren(...[
     out.back ? h('button', { class: 'back', onclick: () => history.length > 1 ? history.back() : go(out.back) }, icon('back'), 'Zurück') : null,
     out.subtitle ? h('div', { class: 'grow' }, h('h1', null, out.title), h('div', { class: 'top-sub' }, out.subtitle)) : h('h1', null, out.title),
@@ -47,6 +51,7 @@ export function render(keepScroll = true) {
   document.getElementById('fab')?.replaceChildren(...(out.fab ? [out.fab] : []));
   if (same && keepScroll) window.scrollTo(0, y); else window.scrollTo(0, 0);
   current = p.raw;
+  step('idle');
 }
 
 /** Statt schwarzem Bildschirm: Fehler anzeigen, Tabs bleiben nutzbar, Backup erreichbar. */
