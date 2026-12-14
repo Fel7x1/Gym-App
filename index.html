@@ -19,7 +19,7 @@
 <body>
   <div id="app">
     <header id="top"></header>
-    <main id="view"><p id="boot-msg" style="color:#5a5a60;text-align:center;padding-top:40vh">Lädt …</p></main>
+    <main id="view"><p id="boot-msg" style="color:#8e8e93;text-align:center;padding-top:40vh">Gym 1.2.2 lädt …</p></main>
     <div id="fab"></div>
     <div id="timer" hidden></div>
     <nav id="tabs"></nav>
@@ -54,13 +54,46 @@
       pre.textContent = (pre.textContent ? pre.textContent + '\n' : '') + msg;
     }
     boot.fail = show;
+
+    // Start-Protokoll: Jeder Schritt wird gemerkt. Bleibt die App irgendwo hängen
+    // (z. B. Endlosschleife), zeigt der nächste Start genau diese Stelle und bietet
+    // einen sicheren Start an. Eine hängende Karte auf „Heute“ wird automatisch übersprungen.
+    var last = null;
+    try { last = localStorage.getItem('gym-boot'); } catch (e) { /* */ }
+    boot.step = function (s) { try { localStorage.setItem('gym-boot', s); } catch (e) { /* */ } };
+    boot.last = last && last !== 'idle' ? last : null;
+    boot.step('start');
+    var auto = boot.last && /^(card|head):/.test(boot.last);
+    // Hängende Karten bleiben übersprungen, bis eine neue Version kommt (Schlüssel mit Version).
+    var SKIP = 'gym-skip-1.2.2';
+    try { boot.skip = JSON.parse(localStorage.getItem(SKIP) || '[]'); } catch (e) { boot.skip = []; }
+    if (auto && boot.skip.indexOf(boot.last) < 0) { boot.skip.push(boot.last); try { localStorage.setItem(SKIP, JSON.stringify(boot.skip)); } catch (e) { /* */ } }
+    boot.choice = Promise.resolve('normal');
+    if (boot.last && !auto) {
+      boot.choice = new Promise(function (res) { boot.choose = res; });
+      var hint = /^db/.test(boot.last) ? 'Die Datenbank hat nicht geantwortet. Meist hilft es, das iPhone einmal neu zu starten.' : 'Du kannst normal starten oder sicher (öffnet „Mehr“ statt „Heute“).';
+      (function () {
+        show('Letzter Start blieb hängen bei: ' + boot.last);
+        var box = document.getElementById('boot-fail');
+        var p = document.createElement('p'); p.style.cssText = 'color:#c7c7cc;margin:0 0 14px'; p.textContent = hint;
+        var mk = function (label, mode, primary) {
+          var b = document.createElement('button'); b.textContent = label;
+          b.style.cssText = 'display:block;width:100%;padding:15px;border:0;border-radius:14px;font:inherit;font-weight:600;margin-bottom:10px;' + (primary ? 'background:#2a2a2e;color:#5ee6b5' : 'background:#1c1c1f;color:#f5f5f7');
+          b.onclick = function () { box.remove(); boot.choose(mode); };
+          return b;
+        };
+        var ref = document.getElementById('bf-reload');
+        box.insertBefore(p, ref); box.insertBefore(mk('Sicher starten (ohne „Heute“)', 'safe', true), ref); box.insertBefore(mk('Normal starten', 'normal'), ref);
+        ref.remove();
+      })();
+    }
     window.addEventListener('error', function (e) {
       if (boot.ok) return;
       var t = e.target && e.target !== window && (e.target.src || e.target.href);
       show(t ? 'Datei nicht geladen: ' + t : txt(e.error || e) + (e.filename ? ' (' + e.filename.split('/').pop() + ':' + e.lineno + ')' : ''));
     }, true);
     window.addEventListener('unhandledrejection', function (e) { if (!boot.ok) show(txt(e)); });
-    setTimeout(function () { if (!boot.ok) show('Start dauert zu lange (keine Antwort nach 12 Sekunden).'); }, 12000);
+    setTimeout(function () { if (!boot.ok && !boot.waiting) show('Start dauert zu lange (keine Antwort nach 12 Sekunden).'); }, 12000);
 
     function rawBackup() {
       var btn = document.getElementById('bf-backup');

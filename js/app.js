@@ -18,7 +18,7 @@ import { sleepPage, caffeinePage, supplementsPage } from './views/lifestyle.js';
 import { shoppingView } from './views/shopping.js';
 import { bloodView, measuresView } from './views/health.js';
 
-window.APP_VERSION = '1.2.1';
+window.APP_VERSION = '1.2.2';
 
 route('heute', () => ({ ...todayHeader(), node: todayView() }));
 route('ernaehrung', nutritionView);
@@ -56,17 +56,28 @@ const safe = (fn) => { try { return fn(); } catch (e) { console.error(e); return
 
 async function main() {
   registerSW(); // zuerst, damit Updates auch ankommen, wenn später etwas schiefgeht
+  const boot = window.__boot || { step() {}, choice: Promise.resolve('normal') };
+  if (boot.choose) { // letzter Start ist hängen geblieben → Felix entscheidet
+    boot.waiting = true;
+    const mode = await boot.choice;
+    boot.waiting = false;
+    if (mode === 'safe') history.replaceState(null, '', '#mehr');
+  }
+  boot.step('db-open');
   try {
     await Promise.race([openDB(), new Promise((_, rej) => setTimeout(() => rej(new Error('Datenbank antwortet nicht (Zeitüberschreitung). App ganz schließen und neu öffnen.')), 10000))]);
   } catch (e) {
     window.__boot?.fail?.('Datenbank konnte nicht geöffnet werden: ' + e.message);
     return;
   }
+  boot.step('db-ok');
   safe(seed);
   render(false);
   if (window.__boot) { window.__boot.ok = true; document.getElementById('boot-fail')?.remove(); }
+  boot.step('timer');
   safe(resumeTimer);
-  setTimeout(() => safe(() => { if (!maybeShowMorning()) maybeShowEvening(); }), 400);
+  boot.step('idle');
+  setTimeout(() => { boot.step('popup'); safe(() => { if (!maybeShowMorning()) maybeShowEvening(); }); boot.step('idle'); }, 400);
   requestPersist().then((ok) => setSetting('persisted', ok)).catch(() => {});
 
   // Neu zeichnen, wenn die App wieder in den Vordergrund kommt (z. B. neuer Tag)
@@ -75,7 +86,7 @@ async function main() {
     if (document.hidden) return;
     if (new Date().toDateString() !== lastDay) { lastDay = new Date().toDateString(); render(); }
     else if (location.hash.slice(1) === '' || location.hash === '#heute') render(); // Begrüßung/Uhrzeit aktualisieren
-    safe(() => { if (!maybeShowMorning()) maybeShowEvening(); });
+    boot.step('popup'); safe(() => { if (!maybeShowMorning()) maybeShowEvening(); }); boot.step('idle');
   });
 }
 

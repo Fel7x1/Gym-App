@@ -16,7 +16,7 @@ import { reminderRow } from './reminders.js';
 import { eveningCard } from './evening.js';
 import { fab } from './quick.js';
 import { INFO } from '../data/info.js';
-import { go, errorBox } from '../router.js';
+import { go, errorBox, step } from '../router.js';
 
 export const DRINK_COLOR = '#7dd3fc';
 
@@ -37,15 +37,23 @@ export function todayView() {
     safeCard('Tipp', () => tipCard()));
 }
 function safeCard(name, fn) {
+  // Hing diese Karte beim letzten Start (Endlosschleife)? Dann diesmal überspringen.
+  if (window.__boot?.skip?.includes('card:' + name)) return skipped(name);
+  step('card:' + name);
   try { return fn(); } catch (e) { console.error(e); return errorBox(e, name); }
+}
+function skipped(name) {
+  return h('div', { class: 'card warn' }, h('div', { class: 'bold mb' }, `„${name}“ übersprungen`),
+    h('div', { class: 'small muted' }, 'Diese Karte hat beim letzten Start die App aufgehalten. Deine Daten sind sicher. Bitte einen Screenshot an Claude schicken.'));
 }
 
 /** Kopfzeile für „Heute“: Begrüßung groß, darunter „Heute“ + Datum. fab = +-Knopf */
 export function todayHeader() {
   const date = todayStr();
   let title = 'Heute', fabEl = null;
-  try { title = greeting(); } catch (e) { console.error(e); }
-  try { fabEl = fab(); } catch (e) { console.error(e); }
+  const skip = window.__boot?.skip || [];
+  if (!skip.includes('head:greeting')) { step('head:greeting'); try { title = greeting(); } catch (e) { console.error(e); } }
+  if (!skip.includes('head:fab')) { step('head:fab'); try { fabEl = fab(); } catch (e) { console.error(e); } }
   return { title, subtitle: h('span', null, h('b', null, 'Heute'), ' · ' + fmtDate(date, { weekday: 'long', day: 'numeric', month: 'long' })), fab: fabEl };
 }
 
