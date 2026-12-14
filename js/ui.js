@@ -171,7 +171,10 @@ export function sheet(title, render, { onClose, actions } = {}) {
     setTitle(t) { titleEl.textContent = t; },
     refresh() {
       const st = el.scrollTop;
-      body.replaceChildren(render(api) || '');
+      try { body.replaceChildren(render(api) || ''); } catch (e) {
+        console.error(e);
+        body.replaceChildren(h('pre', { class: 'xs', style: { whiteSpace: 'pre-wrap', wordBreak: 'break-word', color: 'var(--yellow)' } }, 'Fehler: ' + (e?.message || e) + '\nDeine Daten sind sicher. Bitte Screenshot an Claude schicken.'));
+      }
       el.scrollTop = st;
     },
     close() {

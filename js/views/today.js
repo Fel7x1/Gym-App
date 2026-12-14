@@ -16,30 +16,37 @@ import { reminderRow } from './reminders.js';
 import { eveningCard } from './evening.js';
 import { fab } from './quick.js';
 import { INFO } from '../data/info.js';
-import { go } from '../router.js';
+import { go, errorBox } from '../router.js';
 
 export const DRINK_COLOR = '#7dd3fc';
 
 export function todayView() {
   const date = todayStr();
+  // Jede Karte einzeln abgesichert: Ein Fehler in einer Karte legt nicht mehr den ganzen Bildschirm lahm.
   return h('div', null,
-    reminderRow(date),
-    nutritionCard(date),
-    tilesRow(date),
-    trainingCard(),
-    deloadCard(),
-    eveningCard(),
-    caffeineCard(date),
-    suppCard(),
-    morningPrefs().verse ? verseCard(date) : null,
-    checksCard(date),
-    tipCard());
+    safeCard('Erinnerungen', () => reminderRow(date)),
+    safeCard('Ernährung', () => nutritionCard(date)),
+    safeCard('Kacheln', () => tilesRow(date)),
+    safeCard('Training', () => trainingCard()),
+    safeCard('Deload', () => deloadCard()),
+    safeCard('Abend-Check', () => eveningCard()),
+    safeCard('Koffein', () => caffeineCard(date)),
+    safeCard('Supplements', () => suppCard()),
+    safeCard('Vers des Tages', () => (morningPrefs().verse ? verseCard(date) : null)),
+    safeCard('Tages-Check', () => checksCard(date)),
+    safeCard('Tipp', () => tipCard()));
+}
+function safeCard(name, fn) {
+  try { return fn(); } catch (e) { console.error(e); return errorBox(e, name); }
 }
 
 /** Kopfzeile für „Heute“: Begrüßung groß, darunter „Heute“ + Datum. fab = +-Knopf */
 export function todayHeader() {
   const date = todayStr();
-  return { title: greeting(), subtitle: h('span', null, h('b', null, 'Heute'), ' · ' + fmtDate(date, { weekday: 'long', day: 'numeric', month: 'long' })), fab: fab() };
+  let title = 'Heute', fabEl = null;
+  try { title = greeting(); } catch (e) { console.error(e); }
+  try { fabEl = fab(); } catch (e) { console.error(e); }
+  return { title, subtitle: h('span', null, h('b', null, 'Heute'), ' · ' + fmtDate(date, { weekday: 'long', day: 'numeric', month: 'long' })), fab: fabEl };
 }
 
 /* ---------- Ring + Makros in einer Karte ---------- */
