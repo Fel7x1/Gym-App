@@ -9,7 +9,7 @@ import { maybeShowMorning } from './views/morning.js';
 import { maybeShowEvening, otherView } from './views/evening.js';
 import { remindersView } from './views/reminders.js';
 import { photosView } from './views/photos.js';
-import { mindView } from './views/mind.js';
+import { mindView, installTemplates } from './views/mind.js';
 import { nutritionView } from './views/nutrition.js';
 import { trainingView, plansView, planEditView, exercisesView } from './views/training.js';
 import { progressView } from './views/progress.js';
@@ -18,7 +18,7 @@ import { sleepPage, caffeinePage, supplementsPage } from './views/lifestyle.js';
 import { shoppingView } from './views/shopping.js';
 import { bloodView, measuresView } from './views/health.js';
 
-window.APP_VERSION = '1.2.2';
+window.APP_VERSION = '2.0.0';
 
 route('heute', () => ({ ...todayHeader(), node: todayView() }));
 route('ernaehrung', nutritionView);
@@ -72,6 +72,7 @@ async function main() {
   }
   boot.step('db-ok');
   safe(seed);
+  safe(installTemplates); // 2.0.0: Meditationen, Mobility, Dehnen, Morgenroutine als Vorlagen
   render(false);
   if (window.__boot) { window.__boot.ok = true; document.getElementById('boot-fail')?.remove(); }
   boot.step('timer');

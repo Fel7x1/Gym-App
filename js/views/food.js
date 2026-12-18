@@ -3,6 +3,7 @@ import { h, icon, sheet, toast, haptic, chips, confirmSheet, formSheet, empty, f
 import { all, get, put, del, setting } from '../db.js';
 import { fmt, fmtMax, num, norm, todayStr, addDays, nowTime, uid, sum } from '../util.js';
 import { allFoods, findFood, snapshot, kcalOf, entryNut, totals, mealEntries, recentFoods, recipeAsFood, TAGS, NUTRIENT_LABEL, loadBLS, blsFoods, isDrink, unitOf, DRINK_MEAL } from '../core/nutrition.js';
+import { cafPer100, cafGuessed, guessCaffeine } from '../core/caffeine.js';
 import { meals, mealById, mealTarget, profile, latestWeight } from '../core/settings.js';
 import { offSearch, offProduct } from '../off.js';
 import { openScanner } from '../scanner.js';
@@ -24,7 +25,7 @@ export function logFood(date, meal, food, g, time) {
  */
 export function openFoodPicker(opts = {}) {
   const drinkMode = opts.meal === DRINK_MEAL;
-  const st = { q: '', tab: drinkMode ? 'drinks' : 'recent', meal: opts.meal || meals()[0]?.id, online: null, loading: false, err: null };
+  const st = { q: opts.q || '', tab: drinkMode ? 'drinks' : 'recent', meal: opts.meal || meals()[0]?.id, online: null, loading: false, err: null };
   const date = opts.date || todayStr();
   const pick = (food, g, time) => {
     if (opts.onPick) opts.onPick(food, g);
@@ -34,7 +35,7 @@ export function openFoodPicker(opts = {}) {
   let blsWait = false;
   const ensureBLS = () => { if (blsFoods().length || blsWait) return; blsWait = true; loadBLS().then(() => { blsWait = false; if (!s.closed && st.q) drawResults(); }).catch(() => { blsWait = false; }); };
   const searchInput = h('input', {
-    type: 'search', placeholder: 'Suchen …', enterkeyhint: 'search',
+    type: 'search', placeholder: 'Suchen …', enterkeyhint: 'search', value: st.q,
     oninput: (e) => { st.q = e.target.value; st.online = null; st.err = null; ensureBLS(); drawResults(); },
     onkeydown: (e) => { if (e.key === 'Enter' && st.q.trim().length > 1) online(); },
   });
@@ -147,6 +148,7 @@ export function openFoodPicker(opts = {}) {
       }
     });
   }
+  if (st.q) ensureBLS();
   return s;
 }
 
@@ -156,7 +158,7 @@ function foodRow(f, onclick, g) {
   return h('button', { class: 'food-row' + (u === 'ml' ? ' drink-row' : ''), onclick },
     h('div', { class: 'grow' },
       h('div', { class: 'n ellipsis' }, u === 'ml' ? h('span', { class: 'inl-ico drink' }, icon('glass')) : null, f.name, f.tags?.includes('processed') ? h('span', { class: 'badge y', style: { marginLeft: '6px' } }, 'verarbeitet') : null),
-      h('div', { class: 'm ellipsis' }, [f.brand, `${fmt(p.kcal)} kcal`, `E ${fmtMax(p.p)}`, `K ${fmtMax(p.c)}`, `F ${fmtMax(p.f)}`, p.caf ? `Koffein ${fmt(p.caf)} mg` : null].filter(Boolean).join(' · ') + ` /100 ${u}`)),
+      h('div', { class: 'm ellipsis' }, [f.brand, `${fmt(p.kcal)} kcal`, `E ${fmtMax(p.p)}`, `K ${fmtMax(p.c)}`, `F ${fmtMax(p.f)}`, cafPer100(f) ? `Koffein ${cafGuessed(f) ? '≈' : ''}${fmt(cafPer100(f))} mg` : null].filter(Boolean).join(' · ') + ` /100 ${u}`)),
     g ? h('div', { class: 'k muted small' }, fmt(g) + ' ' + u) : h('span', { class: 'chev' }, icon('plus')));
 }
 export { foodRow };
@@ -221,7 +223,7 @@ export function editCustomFood(existing, after) {
     h('div', { class: 'field' }, h('span', null, 'Art'), seg([{ value: 'g', label: 'Essen (g)' }, { value: 'ml', label: 'Getränk (ml)' }], f.unit === 'ml' ? 'ml' : 'g', (v) => { f.unit = v === 'ml' ? 'ml' : undefined; s.refresh(); })),
     h('div', { class: 'section-t' }, `Nährwerte pro 100 ${f.unit === 'ml' ? 'ml' : 'g'}`),
     h('div', { class: 'grid2' }, FORM_NUT.map(([k, l]) => field({ key: k, label: l, type: 'number' }, vals)),
-      field({ key: 'caf', label: 'Koffein (mg)', type: 'number', hint: 'Wird automatisch im Koffein-Tracker gezählt' }, vals)),
+      field({ key: 'caf', label: 'Koffein (mg)', type: 'number', placeholder: f.unit === 'ml' && guessCaffeine(vals.name, vals.brand) != null ? `auto ≈ ${guessCaffeine(vals.name, vals.brand)}` : 'leer = auto', hint: 'Zählt im Koffein-Tracker. Leer lassen = bei Getränken automatisch am Namen erkennen (Monster, Red Bull, Kaffee …).' }, vals)),
     st.more ? h('div', { class: 'grid2' }, FORM_MORE.map(([k, l]) => field({ key: k, label: l, type: 'number' }, vals)))
       : h('button', { class: 'plain-btn mb', onclick: () => { st.more = true; s.refresh(); } }, '+ Mikronährstoffe & Omega-3'),
     h('div', { class: 'section-t' }, 'Portion (optional)'),
@@ -242,7 +244,8 @@ export function editCustomFood(existing, after) {
     f.name = vals.name.trim(); f.brand = vals.brand.trim() || null; f.plant = vals.plant.trim() || null;
     for (const [k] of [...FORM_NUT, ...FORM_MORE]) { const v = num(vals[k]); if (v != null) f.per[k] = v; else delete f.per[k]; }
     for (const k of NUTRIENT_KEYS) f.per[k] ??= 0;
-    const caf = num(vals.caf); if (caf) f.per.caf = caf; else delete f.per.caf;
+    // Koffein: leer = automatisch schätzen, eine Zahl (auch 0) gilt immer
+    if (String(vals.caf ?? '').trim() === '') { delete f.per.caf; delete f.cafOwn; } else { f.per.caf = num(vals.caf) ?? 0; f.cafOwn = true; }
     if (!f.unit) delete f.unit;
     if (f.tags.includes('processed') && !f.tags.includes('sausage')) f.tags.push('sausage');
     f.portions = st.portionN && num(st.portionG) ? [{ n: st.portionN, g: num(st.portionG) }] : (existing?.src === 'off' ? f.portions : []);
@@ -294,14 +297,14 @@ export function openMealDetail(date, mealId) {
     const natural = Math.max(0, t.sug - t.free);
     return h('div', null,
       h('div', { class: 'row', style: { alignItems: 'center', gap: '16px' } },
-        donut([{ value: kP, color: 'var(--accent)' }, { value: kC, color: '#64b5ff' }, { value: kF, color: 'var(--fat)' }], Math.max(tg.kcal, kP + kC + kF), {
+        donut([{ value: kP, color: 'var(--accent)' }, { value: kC, color: '#0A84FF' }, { value: kF, color: 'var(--fat)' }], Math.max(tg.kcal, kP + kC + kF), {
           size: 140, stroke: 14, center: h('div', { class: 'center' }, h('div', { class: 'mid' }, fmt(t.kcal)), h('div', { class: 'xs muted' }, `/ ${fmt(tg.kcal)} kcal`)),
         }),
         h('div', { class: 'grow col', style: { gap: '6px' } },
           legendDot('var(--accent)', 'Eiweiß', t.p, tg.p),
-          legendDot('#64b5ff', 'Kohlenhydrate', t.c, tg.c),
+          legendDot('#0A84FF', 'Kohlenhydrate', t.c, tg.c),
           legendDot('var(--fat)', 'Fett', t.f, tg.f),
-          legendDot('#5ee6b544', 'Ballaststoffe', t.fib, tg.fib))),
+          legendDot('#30D15844', 'Ballaststoffe', t.fib, tg.fib))),
       h('div', { class: 'card mt' },
         h('div', { class: 'card-h' }, h('h3', null, 'Lebensmittel'), h('button', { class: 'plain-btn', onclick: () => openFoodPicker({ date, meal: mealId }) }, '+ Hinzufügen')),
         es.length ? es.map((e) => h('button', { class: 'food-row', onclick: () => openAmount(e.food, {

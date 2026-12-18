@@ -3,17 +3,20 @@ import { setting, setSetting, all } from '../db.js';
 import { DEFAULT_VOLUME } from '../data/exercises.js';
 
 export const DEFAULT_MEALS = [
-  { id: 'fr', name: 'Frühstück', color: '#ffb547', time: '07:30', share: 22 },
-  { id: 'mi', name: 'Mittag', color: '#64b5ff', time: '12:30', share: 25 },
-  { id: 'pw', name: 'Pre-Workout', color: '#a78bfa', time: '16:00', share: 15 },
-  { id: 'ab', name: 'Abend', color: '#f2777a', time: '19:30', share: 25 },
-  { id: 'sp', name: 'Spätmahlzeit', color: '#ef86c8', time: '21:30', share: 13 },
+  { id: 'fr', name: 'Frühstück', color: '#FF9F0A', time: '07:30', share: 22 },
+  { id: 'mi', name: 'Mittag', color: '#0A84FF', time: '12:30', share: 25 },
+  { id: 'pw', name: 'Pre-Workout', color: '#BF5AF2', time: '16:00', share: 15 },
+  { id: 'ab', name: 'Abend', color: '#FF453A', time: '19:30', share: 25 },
+  { id: 'sp', name: 'Spätmahlzeit', color: '#5E5CE6', time: '21:30', share: 13 },
 ];
-export const MEAL_COLORS = ['#ffb547', '#64b5ff', '#a78bfa', '#f2777a', '#ef86c8', '#5ee6b5', '#ffd166', '#7dd3fc', '#c4b5fd', '#fda4af'];
+export const MEAL_COLORS = ['#FF9F0A', '#0A84FF', '#BF5AF2', '#FF453A', '#5E5CE6', '#30D158', '#FFD60A', '#64D2FF', '#FF375F', '#AC8E68'];
+// 2.0.0: alte Farben (bis 1.2.2) beim Lesen auf iOS-Systemfarben umstellen – gespeicherte Daten bleiben unverändert
+const OLD_COLORS = { '#ffb547': '#FF9F0A', '#64b5ff': '#0A84FF', '#a78bfa': '#BF5AF2', '#f2777a': '#FF453A', '#ef86c8': '#5E5CE6', '#5ee6b5': '#30D158', '#ffd166': '#FFD60A', '#7dd3fc': '#64D2FF', '#c4b5fd': '#FF375F', '#fda4af': '#AC8E68' };
+const newColor = (c) => OLD_COLORS[String(c || '').toLowerCase()] || c;
 
 export const profile = () => setting('profile', { sex: 'm', age: null, height: null, weight: null, bf: null, days: 4, goal: 'bulk', activity: 'normal' });
 export const targets = () => setting('targets', { kcal: 2500, p: 150, c: 300, f: 75, fib: 35, water: 3000, set: false });
-export const meals = () => setting('meals', DEFAULT_MEALS);
+export const meals = () => setting('meals', DEFAULT_MEALS).map((m) => (OLD_COLORS[String(m.color || '').toLowerCase()] ? { ...m, color: newColor(m.color) } : m));
 export const mealById = (id) => meals().find((m) => m.id === id);
 /** Mahlzeit passend zur Uhrzeit (45 Min. vor der geplanten Zeit beginnt die nächste) */
 export function currentMealId(now = new Date()) {

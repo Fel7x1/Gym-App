@@ -1,9 +1,9 @@
 // Schlaf, Schritte, Wasser, Gewicht, Tagescheck, Koffein, Supplements.
-import { h, icon, sheet, toast, haptic, formSheet, field, checkRow, seg, confirmSheet, empty, li, toggleRow } from '../ui.js';
+import { h, icon, sheet, toast, haptic, formSheet, field, checkRow, seg, confirmSheet, empty, li, toggleRow, wheelPicker } from '../ui.js';
 import { day, updDay, setting, setSetting, all, get, put } from '../db.js';
 import { logCaffeine, drinkMl } from '../core/nutrition.js';
 import { fmt, fmtMax, num, todayStr, addDays, nowTime, timeToMin, minToTime, uid, avg, lastNDates, weekDates, relDay } from '../util.js';
-import { lifestyle, saveLifestyle, targets, stepsGoal, profile } from '../core/settings.js';
+import { lifestyle, saveLifestyle, targets, stepsGoal, profile, latestWeight } from '../core/settings.js';
 import { estimateSteps, cardioSteps, stepsOf, CARDIO_TYPES } from '../core/activity.js';
 import { lineChart, barChart } from '../charts.js';
 import { render } from '../router.js';
@@ -14,15 +14,25 @@ const refresh = () => render();
 /* ---------- Schnelleingaben ---------- */
 export function openWeight(date = todayStr()) {
   const d = day(date);
-  formSheet('Gewicht', [
-    { key: 'w', label: 'Gewicht morgens (kg)', type: 'number', value: d.weight ?? '', hint: 'Am besten nüchtern nach dem Toilettengang.' },
-    { key: 'bf', label: 'Körperfett % (optional)', type: 'number', value: d.bf ?? '' },
-  ], (v) => {
-    const w = num(v.w);
-    if (w != null && (w < 30 || w > 300)) { toast('Bitte realistischen Wert eingeben'); return false; }
-    updDay(date, { weight: w, bf: num(v.bf) });
-    refresh();
-  });
+  // 2.0.0: Drehrad wie in iOS, vorbelegt mit dem letzten Gewicht
+  const prev = all('days').filter((x) => x.weight && x.id < date).sort((a, b) => (a.id < b.id ? 1 : -1))[0];
+  const st = { w: d.weight ?? prev?.weight ?? latestWeight() ?? profile().weight ?? 75, bf: d.bf ?? '', more: d.bf != null };
+  const wk = weekDates(date).map((x) => day(x).weight).filter(Boolean);
+  const save = () => {
+    const w = Math.round(st.w * 10) / 10;
+    if (!(w >= 30 && w <= 300)) { toast('Bitte realistischen Wert wählen'); return; }
+    updDay(date, { weight: w, bf: num(st.bf) });
+    haptic('success'); s.close(); refresh();
+    toast(`${fmtMax(w, 1)} kg gespeichert`);
+  };
+  const s = sheet('Gewicht', () => h('div', null,
+    h('div', { class: 'small muted center', style: { marginTop: '-6px' } }, date === todayStr() ? 'Heute' : relDay(date)),
+    wheelPicker({ value: st.w, min: 35, max: 200, step: 0.1, unit: 'kg', onChange: (v) => { st.w = v; } }),
+    st.more ? field({ key: 'bf', label: 'Körperfett % (optional)', type: 'number' }, st) : h('button', { class: 'plain-btn', style: { fontSize: '15px' }, onclick: () => { st.more = true; s.refresh(); } }, '+ Körperfett'),
+    h('p', { class: 'small muted', style: { margin: '10px 4px 0' } }, [prev ? `${relDay(prev.id)} ${fmtMax(prev.weight, 1)} kg` : null, wk.length ? `Ø diese Woche ${fmtMax(avg(wk), 1)} kg` : null].filter(Boolean).join(' · ') + (prev || wk.length ? '. ' : '') + 'Am besten morgens nach dem Aufstehen wiegen.'),
+    h('button', { class: 'btn primary block mt', onclick: save }, 'Speichern'),
+    d.weight ? h('button', { class: 'btn ghost block mt-s', style: { color: 'var(--red)' }, onclick: () => { updDay(date, { weight: null, bf: null }); s.close(); refresh(); toast('Gewicht gelöscht'); } }, 'Eintrag löschen') : null),
+  { actions: h('button', { class: 'icon-btn', style: { background: 'var(--accent)', color: '#000' }, 'aria-label': 'Speichern', onclick: save }, icon('check')) });
 }
 
 export function openSleep(date = todayStr()) {
@@ -310,7 +320,7 @@ export function supplementsPage() {
     node: h('div', null,
       suppCard(),
       h('div', { class: 'section-t' }, 'Verwalten'),
-      list.length ? h('div', { class: 'list' }, list.map((s) => li({ icon: 'pill', color: '#9be7c4', title: s.name, sub: suppDoseText(s) + (s.nutrient ? ' · zählt zu Mikros' : ''), onclick: () => editSupplement(s) }))) : null,
+      list.length ? h('div', { class: 'list' }, list.map((s) => li({ icon: 'pill', color: '#66D4CF', title: s.name, sub: suppDoseText(s) + (s.nutrient ? ' · zählt zu Mikros' : ''), onclick: () => editSupplement(s) }))) : null,
       h('button', { class: 'btn primary block', onclick: () => editSupplement(null) }, icon('plus'), 'Supplement hinzufügen'),
       !list.length ? h('div', { class: 'chips mt', style: { flexWrap: 'wrap' } }, [
         { name: 'Kreatin', form: 'Gramm', units: 5, perUnit: 1, unit: 'g', time: 'täglich' },
@@ -375,7 +385,7 @@ export function sleepPage() {
         tile('steps', 'Schritte Ø Woche', avgSteps ? fmt(avgSteps) : '–', '', () => openSteps()),
         tile('heart', 'Cardio diese Woche', cardioWeek, `/${l.cardioPerWeek}`, () => openCardio())),
       h('div', { class: 'card' }, h('h3', { class: 'h3 mb' }, 'Schlafdauer (28 Tage)'),
-        lineChart([{ points: sleeps, color: '#a78bfa', dots: true, fill: true }], { unit: 'h', band: [l.sleepGoal - 0.5, l.sleepGoal + 1], dec: 1 })),
+        lineChart([{ points: sleeps, color: '#BF5AF2', dots: true, fill: true }], { unit: 'h', band: [l.sleepGoal - 0.5, l.sleepGoal + 1], dec: 1 })),
       h('div', { class: 'card' }, h('h3', { class: 'h3 mb' }, 'Heute'),
         checkRow('Morgenlicht (10–30 Min. draußen)', !!day(t).light, (on) => { updDay(t, { light: on }); refresh(); }, `${lightDays}/${last7.length} Tage diese Woche`),
         checkRow('Abendroutine erledigt', !!day(t).evening, (on) => { updDay(t, { evening: on }); refresh(); }, EVENING.join(' · ')),

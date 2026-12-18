@@ -246,3 +246,24 @@ export function weekStreak() {
   while (ws.has(d)) { n++; d = addDays(d, -7); }
   return n;
 }
+
+/* ---------- 2.0.0: Geräte-Einstellungen und Aufwärmsätze je Übung ---------- */
+/** Geräte-Einstellung einer Übung: {seat, back, pin, note} – erscheint über dem ersten Satz */
+export const exDevice = (exId) => setting('exDevice', {})[exId] || null;
+export function setExDevice(exId, d) {
+  const m = { ...setting('exDevice', {}) };
+  const clean = Object.fromEntries(Object.entries(d || {}).map(([k, v]) => [k, String(v ?? '').trim()]).filter(([, v]) => v));
+  if (Object.keys(clean).length) m[exId] = clean; else delete m[exId];
+  setSetting('exDevice', m);
+}
+export function deviceText(d) {
+  if (!d) return '';
+  return [d.seat && `Sitz ${d.seat}`, d.back && `Lehne ${d.back}`, d.pin && `Loch/Stift ${d.pin}`, d.note].filter(Boolean).join(' · ');
+}
+/** Aufwärmsätze automatisch vorschlagen – Felix entscheidet pro Übung */
+export const wantsWarmup = (exId) => !!setting('warmEx', {})[exId];
+export function setWarmup(exId, on) {
+  const m = { ...setting('warmEx', {}) };
+  if (on) m[exId] = true; else delete m[exId];
+  setSetting('warmEx', m);
+}

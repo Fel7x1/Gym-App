@@ -37,15 +37,19 @@ export function stepsOf(d) {
 
 /* ---------- Social Media ---------- */
 export const SOCIAL_APPS = [
-  { k: 'ig', label: 'Instagram', color: '#ef86c8' },
-  { k: 'tt', label: 'TikTok', color: '#7dd3fc' },
-  { k: 'yt', label: 'YouTube', color: '#f2777a' },
+  { k: 'ig', label: 'Instagram', color: '#FF375F' },
+  { k: 'tt', label: 'TikTok', color: '#64D2FF' },
+  { k: 'yt', label: 'YouTube', color: '#FF453A' },
 ];
 /** Minuten gesamt an einem Tag (null = nicht eingetragen) */
 export function socialMin(d) {
   if (!d?.social) return null;
   return SOCIAL_APPS.reduce((s, a) => s + (Number(d.social[a.k]) || 0), 0);
 }
+/** Lesen (Minuten) – wie Social Media, null = nicht eingetragen */
+export const readMin = (d) => (d?.read == null ? null : Number(d.read) || 0);
+/** Stimmung am Abend 1–5 (eigene Frage, getrennt vom Tages-Check) */
+export const MOOD_WORDS = ['', 'schlecht', 'eher schlecht', 'okay', 'gut', 'sehr gut'];
 export const eveningPrefs = () => ({ popup: true, from: '22:00', ...setting('eveningPrefs', {}) });
 
 /* ---------- Zocken (Statistik nur unter Mehr → Sonstiges) ---------- */

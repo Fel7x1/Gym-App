@@ -21,18 +21,18 @@ export function openQuick() {
     const mealId = currentMealId();
     const meal = mealById(mealId);
     const act = (ic, color, label, onclick) => h('button', { class: 'q-act', onclick: () => { haptic(); onclick(); } },
-      h('span', { class: 'q-ico', style: { color, background: color + '29' } }, icon(ic)), label);
+      h('span', { class: 'q-ico', style: { background: color } }, icon(ic)), label);
     const next = nextPlanDay();
     const tpls = all('templates');
     const recent = recentFoods(30).filter(({ food }) => !isDrink(food)).slice(0, 6);
     return h('div', null,
       h('div', { class: 'q-grid' },
-        act('food', '#ffb547', 'Essen', () => { s.close(); openFoodPicker({ date, meal: mealId }); }),
-        act('glass', '#7dd3fc', 'Getränk', () => { s.close(); openFoodPicker({ date, meal: DRINK_MEAL }); }),
-        act('drop', '#64b5ff', 'Wasser +250', () => { addWater(date, 250); toast('+250 ml Wasser'); }),
-        act('scale', '#5ee6b5', 'Gewicht', () => { s.close(); openWeight(date); }),
-        act('moon', '#a78bfa', 'Schlaf', () => { s.close(); openSleep(date); }),
-        act('dumbbell', '#f2777a', activeWorkout() ? 'Training läuft' : 'Training', () => { s.close(); if (activeWorkout() || !next) go('training'); else startWorkout(next.id); })),
+        act('food', '#FF9F0A', 'Essen', () => { s.close(); openFoodPicker({ date, meal: mealId }); }),
+        act('glass', '#64D2FF', 'Getränk', () => { s.close(); openFoodPicker({ date, meal: DRINK_MEAL }); }),
+        act('drop', '#0A84FF', 'Wasser +250', () => { addWater(date, 250); toast('+250 ml Wasser'); }),
+        act('scale', '#BF5AF2', 'Gewicht', () => { s.close(); openWeight(date); }),
+        act('moon', '#5E5CE6', 'Schlaf', () => { s.close(); openSleep(date); }),
+        act('dumbbell', '#30D158', activeWorkout() ? 'Training läuft' : 'Training', () => { s.close(); if (activeWorkout() || !next) go('training'); else startWorkout(next.id); })),
       tpls.length ? h('div', null,
         h('div', { class: 'section-t' }, 'Vorlagen · 1 Tipp = eintragen'),
         h('div', { class: 'chips', style: { flexWrap: 'wrap' } }, tpls.map((t) => {
