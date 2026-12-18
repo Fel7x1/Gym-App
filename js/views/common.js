@@ -24,10 +24,10 @@ export function donut(parts, total, { size = 236, stroke = 20, gap = 1.2, track 
     });
     requestAnimationFrame(() => requestAnimationFrame(() => arc.setAttribute('stroke-dasharray', `${len} ${c}`)));
     if (p.onclick) {
-      arc.addEventListener('click', () => { haptic(); p.onclick(); });
+      arc.addEventListener('click', (e) => { e.stopPropagation(); haptic(); p.onclick(e); });
       // größere Trefferfläche
       const hit = svgEl('circle', { cx, cy: cx, r, fill: 'none', stroke: 'transparent', 'stroke-width': stroke + 22, 'stroke-dasharray': `${frac * c} ${c}`, 'stroke-dashoffset': -off * c, style: 'cursor:pointer' });
-      hit.addEventListener('click', () => { haptic(); p.onclick(); });
+      hit.addEventListener('click', (e) => { e.stopPropagation(); haptic(); p.onclick(e); });
       svg.append(hit);
     }
     svg.append(arc);

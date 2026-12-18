@@ -18,8 +18,9 @@ css/app.css           Design (Farben oben als Variablen)
 js/app.js             Routen & Start
 js/db.js              Lokale Datenbank, Backup/Import
 js/core/              Logik: Einstellungen, Ernährung, Training, Auswertungen
-js/data/              Lebensmittel-Grunddaten, Übungen, Wissenskarten
+js/data/              Lebensmittel-Grunddaten, Übungen, Wissenskarten, Routinen (Meditation & Dehnen)
 js/views/             Bildschirme (heute, ernaehrung, training, fortschritt, mehr …)
+                      Ab 2.0.0 ohne Tab-Leiste: alles über die Karten auf „Heute“
 vendor/zxing.min.js   Barcode-Erkennung (Apache-2.0)
 sw.js                 Offline-Cache
 ```

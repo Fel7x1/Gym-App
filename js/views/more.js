@@ -1,7 +1,8 @@
 // Tab „Mehr“: Profil & Ziele, Umsetzung, Wissen, Backup, Analyse-Export.
 import { h, icon, sheet, toast, haptic, formSheet, field, confirmSheet, checkRow, chips, empty, li, seg, toggleRow } from '../ui.js';
 import { all, put, del, setting, setSetting, exportData, importData, requestPersist, day } from '../db.js';
-import { fmt, fmtMax, num, todayStr, addDays, lastNDates, WD, WD_LONG, fmtDate, uid, avg, weekDates } from '../util.js';
+import { fmt, fmtMax, num, todayStr, addDays, lastNDates, WD, WD_LONG, fmtDate, uid, avg, weekDates, relDay } from '../util.js';
+import { reminderList } from './reminders.js';
 import { profile, saveProfile, targets, saveTargets, meals, saveMeals, mealTarget, bmr, pal, suggestTargets, GOALS, ACTIVITY, MEAL_COLORS, latestWeight, lifestyle, fiberTarget } from '../core/settings.js';
 import { dayTotals, totals, mealEntries, MICROS, microNeed, weekStats, FREQ } from '../core/nutrition.js';
 import { workouts, exById, isWork, weeklyVolume, deloadActive, deloadSignals, exHistory, setText } from '../core/training.js';
@@ -17,39 +18,52 @@ import { prefs as morningPrefs, savePrefs, openMorning } from './morning.js';
 const refresh = () => render();
 
 export function moreView() {
-  const sec = (t, items) => h('div', null, h('div', { class: 'section-t' }, t), h('div', { class: 'list' }, items));
+  const sec = (items, t) => h('div', null, t ? h('div', { class: 'section-t' }, t) : null, h('div', { class: 'list' }, items.filter(Boolean)));
   const lastB = setting('lastBackup', null);
+  const p = profile();
+  const name = (p.name || '').trim();
+  const val = (t) => h('span', { class: 'li-v' }, t);
+  const mp = morningPrefs();
+  const rem = (() => { try { return reminderCount(); } catch { return 0; } })();
   return {
-    title: 'Mehr',
+    title: 'Mehr', modal: true,
     node: h('div', null,
-      sec('Ich', [
-        li({ icon: 'user', color: '#5ee6b5', title: 'Profil & Ziele', sub: 'Kalorien, Makros, Mahlzeiten', onclick: () => go('mehr/profil') }),
-        li({ icon: 'ruler', color: '#64b5ff', title: 'Körpermaße', onclick: () => go('mehr/masse') }),
-        li({ icon: 'camera', color: '#a78bfa', title: 'Fortschrittsfotos', onclick: () => go('mehr/fotos') }),
-        li({ icon: 'blood', color: '#f2777a', title: 'Blutwerte', onclick: () => go('mehr/blut') }),
-      ]),
-      sec('Alltag', [
-        li({ icon: 'moon', color: '#a78bfa', title: 'Schlaf & Alltag', sub: 'Schlaf, Schritte, Cardio, Morgenlicht', onclick: () => go('mehr/schlaf') }),
-        li({ icon: 'coffee', color: '#ffb547', title: 'Koffein', onclick: () => go('mehr/koffein') }),
-        li({ icon: 'pill', color: '#ef86c8', title: 'Supplements', onclick: () => go('mehr/supplements') }),
-        li({ icon: 'cart', color: '#5ee6b5', title: 'Einkauf & Meal Prep', sub: 'Liste, Vorrat, Prep, Reste', onclick: () => go('mehr/einkauf') }),
-        li({ icon: 'leaf', color: '#9be7c4', title: 'Meditation & Dehnen', sub: 'Eigene Abläufe mit Schritt-Timer', onclick: () => go('mehr/achtsamkeit') }),
-        li({ icon: 'sunrise', color: '#ffb547', title: 'Morgen-Check & Bibelvers', sub: morningSub(), onclick: morningSettings }),
-        li({ icon: 'bell', color: '#64b5ff', title: 'Erinnerungen', sub: 'Wiegen, Kreatin, Trinken, Backup …', onclick: () => go('mehr/erinnerungen') }),
-      ]),
-      sec('Umsetzung', [
-        li({ icon: 'list', color: '#9be7c4', title: 'Checkliste & Termine', sub: `${todoProgress()} % umgesetzt`, onclick: () => go('mehr/umsetzung') }),
-        li({ icon: 'book', color: '#64b5ff', title: 'Wissen', sub: `${INFO.length} kurze Karten`, onclick: () => go('mehr/wissen') }),
-      ]),
-      sec('Sonstiges', [
-        li({ icon: 'layers', color: '#ef86c8', title: 'Sonstiges', sub: 'Social Media, Zocken', onclick: () => go('mehr/sonstiges') }),
-      ]),
-      sec('Daten', [
-        li({ icon: 'cloud', color: '#5ee6b5', title: 'Backup & Sync', sub: lastB ? `Letztes Backup: ${fmtDate(lastB.slice(0, 10))}` : 'Noch kein Backup', onclick: () => go('mehr/backup') }),
-        li({ icon: 'share', color: '#a78bfa', title: 'Für Analyse exportieren', sub: 'Zusammenfassung für Claude', onclick: () => go('mehr/analyse') }),
-        li({ icon: 'info', color: '#8e8e93', title: 'Datenschutz & App', onclick: () => go('mehr/info') }),
-      ])),
+      h('button', { class: 'card tap row', style: { display: 'flex', gap: '14px', padding: '12px 16px' }, onclick: () => go('mehr/profil') },
+        h('span', { class: 'avatar', style: { width: '58px', height: '58px', fontSize: '24px' } }, name ? name[0].toUpperCase() : icon('user')),
+        h('div', { class: 'grow' }, h('div', { style: { fontSize: '20px', fontWeight: 600 } }, name || 'Profil'), h('div', { class: 'small muted' }, 'Profil, Ziele & Körperdaten')),
+        h('span', { class: 'chev' }, icon('chev'))),
+      sec([
+        li({ icon: 'sunrise', color: '#FF9F0A', title: 'Morgen-Check', right: val(mp.popup ? 'Ein' : 'Aus'), onclick: morningSettings }),
+        li({ icon: 'bell', color: '#FF453A', title: 'Erinnerungen', right: rem ? val(String(rem)) : null, onclick: () => go('mehr/erinnerungen') }),
+        li({ icon: 'pill', color: '#30D158', title: 'Supplements', onclick: () => go('mehr/supplements') }),
+        li({ icon: 'moon', color: '#5E5CE6', title: 'Schlaf & Alltag', onclick: () => go('mehr/schlaf') }),
+        li({ icon: 'coffee', color: '#AC8E68', title: 'Koffein', onclick: () => go('mehr/koffein') }),
+        li({ icon: 'leaf', color: '#00A99F', title: 'Meditation & Dehnen', onclick: () => go('mehr/achtsamkeit') }),
+      ], 'Alltag'),
+      sec([
+        li({ icon: 'camera', color: '#0A84FF', title: 'Fortschrittsfotos', onclick: () => go('mehr/fotos') }),
+        li({ icon: 'ruler', color: '#8E8E93', title: 'Körpermaße', onclick: () => go('mehr/masse') }),
+        li({ icon: 'blood', color: '#FF375F', title: 'Blutwerte', onclick: () => go('mehr/blut') }),
+      ], 'Körper'),
+      sec([
+        li({ icon: 'dumbbell', color: '#30D158', title: 'Trainingstage', onclick: () => go('training/plaene') }),
+        li({ icon: 'book', color: '#30D158', title: 'Übungen', onclick: () => go('training/uebungen') }),
+        li({ icon: 'cart', color: '#FF9F0A', title: 'Einkauf & Meal Prep', onclick: () => go('mehr/einkauf') }),
+      ], 'Training & Essen'),
+      sec([
+        li({ icon: 'list', color: '#5E5CE6', title: 'Checkliste & Termine', right: val(`${todoProgress()} %`), onclick: () => go('mehr/umsetzung') }),
+        li({ icon: 'info', color: '#AC8E68', title: 'Wissen', onclick: () => go('mehr/wissen') }),
+        li({ icon: 'layers', color: '#8E8E93', title: 'Sonstiges', sub: 'Social Media, Lesen, Zocken, Stimmung', onclick: () => go('mehr/sonstiges') }),
+      ], 'Wissen & Sonstiges'),
+      sec([
+        li({ icon: 'cloud', color: '#0A84FF', title: 'Backup & iCloud', right: val(lastB ? relDay(lastB.slice(0, 10)) : 'nie'), onclick: () => go('mehr/backup') }),
+        li({ icon: 'share', color: '#BF5AF2', title: 'Für Analyse exportieren', onclick: () => go('mehr/analyse') }),
+        li({ icon: 'lock', color: '#8E8E93', title: 'Datenschutz & App', right: val(window.APP_VERSION || ''), onclick: () => go('mehr/info') }),
+      ], 'Daten')),
   };
+}
+function reminderCount() {
+  return reminderList(todayStr()).length;
 }
 
 function morningSub() {
@@ -62,7 +76,8 @@ function morningSettings() {
     return h('div', null,
       h('p', { class: 'small muted mb' }, 'Beim ersten Öffnen vor 11 Uhr fragt die App nach Schlaf und Gewicht und zeigt den Vers des Tages. Überspringen geht immer – dann bleibt eine Karte auf „Heute“.'),
       toggleRow('Morgen-Popup anzeigen', p.popup, (on) => { savePrefs({ ...p, popup: on }); s.refresh(); refresh(); }),
-      toggleRow('Bibelvers des Tages anzeigen', p.verse, (on) => { savePrefs({ ...p, verse: on }); s.refresh(); refresh(); }, 'Lutherbibel 1912 (gemeinfrei), offline'),
+      toggleRow('Bibelvers des Tages anzeigen', p.verse, (on) => { savePrefs({ ...p, verse: on }); s.refresh(); refresh(); }, 'Lutherbibel 1912 (gemeinfrei), offline – wird nicht vorgelesen'),
+      toggleRow('Danach Morgenroutine anbieten', p.routine, (on) => { savePrefs({ ...p, routine: on }); s.refresh(); }, 'Kurz (8 Min.) oder lang (17,5 Min.), Fokus Haltung'),
       h('button', { class: 'btn block mt', onclick: () => { s.close(); openMorning(); } }, 'Morgen-Check jetzt öffnen'));
   });
 }
@@ -380,6 +395,10 @@ export function buildAnalysis(range = weekRange(-1)) {
   L.push('## Schlaf & Alltag');
   L.push(`Ø Schlaf ${f1(s.sleep)} h (Qualität ${f1(s.sleepQ)}/5), Ø Schritte ${f1(s.steps, 0)} (inkl. geschätzter Laufband-Schritte), Ø Wasser inkl. Getränke ${f1(s.water ? s.water / 1000 : null)} l, Cardio ${s.cardio}×${s.treadmill ? ` (davon Laufband ${s.treadmill}×)` : ''}, Morgenlicht ${s.light} Tage, Koffein nach Cutoff an ${s.lateCaf} Tagen`);
   if (s.socialDays) L.push(`Social Media (Instagram, TikTok, YouTube): Ø ${f1(s.social, 0)} Min./Tag an ${s.socialDays} eingetragenen Tagen`);
+  const readDays = dates.map((d) => day(d).read).filter((v) => v != null);
+  if (readDays.length) L.push(`Lesen: Ø ${f1(avg(readDays), 0)} Min./Tag an ${readDays.length} eingetragenen Tagen`);
+  const evm = dates.map((d) => day(d).evMood).filter((v) => v != null);
+  if (evm.length) L.push(`Stimmung am Abend (1–5): Ø ${f1(avg(evm))} an ${evm.length} Tagen`);
   const wwc = weightWeekCompare();
   if (wwc.diff != null) L.push(`Gewicht Ø diese Woche (Mo–So) ${f1(wwc.cur.avg)} kg vs. Vorwoche ${f1(wwc.prev.avg)} kg (${wwc.diff > 0 ? '+' : ''}${fmtMax(wwc.diff, 2)} kg, ${fmtMax(wwc.pct, 2)} %)`);
   const mind = dates.flatMap((d) => day(d).mind || []);

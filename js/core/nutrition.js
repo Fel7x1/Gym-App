@@ -3,6 +3,7 @@ import { all, get, setting } from '../db.js';
 import { BASE_FOODS, NUTRIENT_KEYS } from '../data/foods.js';
 import { profile } from './settings.js';
 import { weekDates, sum, norm } from '../util.js';
+import { cafPer100 } from './caffeine.js';
 
 const baseMap = new Map(BASE_FOODS.map((f) => [f.id, f]));
 
@@ -111,7 +112,7 @@ export function entryNut(e) {
   const f = e.food, fac = (e.g || 0) / 100, out = {};
   for (const k of NUTRIENT_KEYS) out[k] = (f.per[k] || 0) * fac;
   out.free = (f.per.free || 0) * fac;
-  out.caf = (f.per.caf || 0) * fac;
+  out.caf = cafPer100(f) * fac; // 2.0.0: fehlt der Wert, wird er über den Namen geschätzt (Monster & Co.)
   out.leu = (f.per.leu != null ? f.per.leu * fac : out.p * (f.tags?.includes('animal') ? 0.085 : 0.07));
   return out;
 }
@@ -134,8 +135,8 @@ export function drinkMl(date) {
 }
 /** Koffein aus erfassten Getränken: [{id, name, mg, time, log:true}] */
 export function logCaffeine(date) {
-  return dayEntries(date).filter((e) => e.food.per?.caf > 0).map((e) => ({
-    id: e.id, name: e.food.name + ` (${Math.round(e.g)} ${unitOf(e.food)})`, mg: Math.round(e.food.per.caf * e.g / 100), time: e.time || '12:00', log: true,
+  return dayEntries(date).filter((e) => cafPer100(e.food) > 0).map((e) => ({
+    id: e.id, name: e.food.name + ` (${Math.round(e.g)} ${unitOf(e.food)})`, mg: Math.round(cafPer100(e.food) * e.g / 100), time: e.time || '12:00', log: true,
   }));
 }
 
@@ -205,6 +206,7 @@ export function snapshot(f) {
   const o = { id: f.id, name: f.name, brand: f.brand || null, per: { ...f.per }, tags: f.tags || [], plant: f.plant || null, plants: f.plants || null, meatShare: f.meatShare ?? null, portions: f.portions || [] };
   if (f.unit) o.unit = f.unit;
   if (f.src) o.src = f.src;
+  if (f.cafOwn) o.cafOwn = true;
   return o;
 }
 

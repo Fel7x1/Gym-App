@@ -6,7 +6,7 @@ import { lifestyle, profile } from '../core/settings.js';
 import { VERSES } from '../data/verses.js';
 import { render } from '../router.js';
 
-export const prefs = () => ({ popup: true, verse: true, ...setting('morningPrefs', {}) });
+export const prefs = () => ({ popup: true, verse: true, routine: true, ...setting('morningPrefs', {}) });
 export const savePrefs = (p) => setSetting('morningPrefs', p);
 
 /** Vers des Tages: jeden Tag ein anderer, im Jahr reihum */
@@ -88,8 +88,22 @@ export function openMorning(date = todayStr()) {
     haptic('success');
     s.close();
     render();
+    if (prefs().routine && date === todayStr() && new Date().getHours() < 12) setTimeout(() => offerRoutine(), 320);
   }
   return s;
+}
+
+/** Nach dem Morgen-Check: kurze (8 Min.) oder lange Morgenroutine anbieten */
+export async function offerRoutine() {
+  const m = await import('./mind.js');
+  if (m.morningDone()) return;
+  const list = m.morningRoutines();
+  if (!list.length) return;
+  const s = sheet('Morgenroutine?', () => h('div', null,
+    h('p', { class: 'small muted mb' }, 'Ein paar Minuten für einen wachen Rücken und eine aufrechte Haltung. Die iPhone-Stimme führt dich durch.'),
+    list.map((r, i) => h('button', { class: 'btn block mb ' + (i === 0 ? 'primary' : ''), onclick: () => { s.close(); m.openRoutine(r.id); } },
+      icon('play'), `${r.name} · ${(Math.round(r.min * 2) / 2).toLocaleString('de-DE')} Min.`)),
+    h('button', { class: 'btn ghost block', onclick: () => s.close() }, 'Heute nicht')));
 }
 
 /** Erinnerungskarte auf „Heute“, solange etwas fehlt */

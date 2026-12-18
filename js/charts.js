@@ -36,8 +36,8 @@ export function lineChart(series, opts = {}) {
     tx.textContent = fmtDate(new Date(t).toISOString().slice(0, 10), { day: 'numeric', month: 'short' });
     svg.append(tx);
   });
-  if (opts.band) svg.append(svgEl('rect', { x: pl, width: W - pl - pr, y: Y(opts.band[1]), height: Math.max(1, Y(opts.band[0]) - Y(opts.band[1])), fill: 'rgba(94,230,181,.08)' }));
-  if (opts.target != null) svg.append(svgEl('line', { x1: pl, x2: W - pr, y1: Y(opts.target), y2: Y(opts.target), stroke: 'rgba(94,230,181,.5)', 'stroke-dasharray': '4 4' }));
+  if (opts.band) svg.append(svgEl('rect', { x: pl, width: W - pl - pr, y: Y(opts.band[1]), height: Math.max(1, Y(opts.band[0]) - Y(opts.band[1])), fill: 'rgba(48,209,88,.08)' }));
+  if (opts.target != null) svg.append(svgEl('line', { x1: pl, x2: W - pr, y1: Y(opts.target), y2: Y(opts.target), stroke: 'rgba(48,209,88,.5)', 'stroke-dasharray': '4 4' }));
   for (const s of series) {
     const sp = s.points.map((p) => [X(parseDate(p.x).getTime()), Y(p.y)]);
     if (sp.length > 1 && s.line !== false) {
@@ -76,7 +76,7 @@ export function barChart(items, opts = {}) {
   const svg = svgEl('svg', { viewBox: `0 0 ${W} ${H}`, class: 'chart' });
   const tip = h('div', { class: 'chart-tip' }, 'Antippen für Werte');
   const Y = (v) => pt + (1 - v / max) * (H - pt - pb);
-  if (opts.target) svg.append(svgEl('line', { x1: 0, x2: W, y1: Y(opts.target), y2: Y(opts.target), stroke: 'rgba(94,230,181,.55)', 'stroke-dasharray': '4 4' }));
+  if (opts.target) svg.append(svgEl('line', { x1: 0, x2: W, y1: Y(opts.target), y2: Y(opts.target), stroke: 'rgba(48,209,88,.55)', 'stroke-dasharray': '4 4' }));
   items.forEach((it, i) => {
     const x = (i + 0.5) * (W / items.length) - bw / 2;
     const hgt = Math.max(0, (H - pt - pb) - (Y(it.value || 0) - pt));

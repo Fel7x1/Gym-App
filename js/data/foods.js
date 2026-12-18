@@ -124,6 +124,17 @@ const RAW = [
   ['Cola Zero', 0, 0, 0, 0, 0, 0, 0, 0, 0, .02, 0, 0, 0, 0, 0, 0, 2, 2, 0, 0, '', '', '1 Dose:330|1 Flasche:500'],
   ['Energy Drink', 45, 0, 11, 0, 0, 11, 0, 0, 0, .1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 'freesugar', '', '1 Dose:250|1 Dose groß:500'],
   ['Energy Drink zuckerfrei', 3, 0, .5, 0, 0, 0, 0, 0, 0, .1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, '', '', '1 Dose:250|1 Dose groß:500'],
+  // 2.0.0: Marken-Getränke mit Koffein (Herstellerangaben pro 100 ml)
+  ['Monster Energy', 47, 0, 11.2, 0, 0, 11, 0, 0, 0, .19, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 'freesugar', '', '1 Dose:500'],
+  ['Monster Energy Ultra (Zero Zucker)', 3, 0, .9, 0, 0, 0, 0, 0, 0, .19, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, '', '', '1 Dose:500'],
+  ['Monster Energy Zero Zucker', 3, 0, .9, 0, 0, 0, 0, 0, 0, .19, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, '', '', '1 Dose:500'],
+  ['Red Bull Energy Drink', 46, 0, 11, 0, 0, 11, 0, 0, 0, .1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 'freesugar', '', '1 Dose:250|1 Dose groß:355|1 Dose XL:473'],
+  ['Red Bull Sugarfree', 3, 0, 0, 0, 0, 0, 0, 0, 0, .1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, '', '', '1 Dose:250|1 Dose groß:355'],
+  ['Rockstar Original', 46, 0, 11, 0, 0, 11, 0, 0, 0, .1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 'freesugar', '', '1 Dose:500'],
+  ['Coca-Cola', 42, 0, 10.6, 0, 0, 10.6, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 'freesugar', '', '1 Dose:330|1 Flasche:500'],
+  ['Coca-Cola Zero', .3, 0, 0, 0, 0, 0, 0, 0, 0, .02, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, '', '', '1 Dose:330|1 Flasche:500'],
+  ['fritz-kola', 42, 0, 10.5, 0, 0, 10.5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 'freesugar', '', '1 Flasche:330'],
+  ['Club-Mate', 20, 0, 5, 0, 0, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 'freesugar', '', '1 Flasche:500|1 Flasche klein:330'],
   ['Apfelschorle', 24, 0, 5.5, 0, 0, 5.5, 0, 0, 0, 0, 0, 3, 0, .1, 0, 0, 5, 60, 0, 1, 'freesugar', 'Apfel', '1 Glas:250|1 Flasche:500'],
   ['Jodsalz', 0, 0, 0, 0, 0, 0, 0, 0, 0, 100, 0, 0, 0, 0, 0, 0, 0, 0, 2000, 0, '', '', '1 Prise:1'],
 ];
@@ -139,6 +150,8 @@ const DRINKS = {
   'Kefir 1,5 %': 0, 'Milch 1,5 %': 0, 'Orangensaft': 0, 'Haferdrink (angereichert)': 0, 'Wasser': 0, 'Mineralwasser': 0, 'Apfelschorle': 0,
   'Kaffee schwarz': 45, 'Grüner Tee': 12, 'Espresso': 210, 'Cappuccino (Vollmilch)': 42, 'Schwarzer Tee': 20,
   'Cola': 10, 'Cola Zero': 12, 'Energy Drink': 32, 'Energy Drink zuckerfrei': 32,
+  'Monster Energy': 32, 'Monster Energy Ultra (Zero Zucker)': 30, 'Monster Energy Zero Zucker': 32, 'Red Bull Energy Drink': 32, 'Red Bull Sugarfree': 32,
+  'Rockstar Original': 32, 'Coca-Cola': 10, 'Coca-Cola Zero': 10, 'fritz-kola': 25, 'Club-Mate': 20,
 };
 
 export const BASE_FOODS = RAW.map((r) => {

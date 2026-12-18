@@ -105,15 +105,29 @@ const P = {
   sliders: '<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0M14 4v4M8 10v4M16 16v4"/>',
   layers: '<path d="m12 3 9 5-9 5-9-5zM3 13l9 5 9-5"/>',
   zap: '<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>',
+  // 2.0.0
+  chevDown: '<path d="m6 9 6 6 6-6"/>',
+  speaker: '<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/>',
+  mute: '<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="m16 9.5 5 5M21 9.5l-5 5"/>',
+  pause: '<rect x="6.5" y="5" width="3.6" height="14" rx="1.2"/><rect x="13.9" y="5" width="3.6" height="14" rx="1.2"/>',
+  skip: '<path d="M5 5.5v13a.8.8 0 0 0 1.2.7l9.3-6.5a.8.8 0 0 0 0-1.4L6.2 4.8A.8.8 0 0 0 5 5.5zM17.5 5h2.5v14h-2.5z"/>',
+  back15: '<path d="M4 12a8 8 0 1 0 2.4-5.7L4 8.5M4 4v4.5h4.5"/>',
+  listDots: '<path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/>',
+  seat: '<path d="M7 4v8a2 2 0 0 0 2 2h7M7 14l-1 6M16 14v6M11 9h5"/>',
+  readBook: '<path d="M12 6.5C10 5 7 4.5 3.5 5v13c3.5-.5 6.5 0 8.5 1.5 2-1.5 5-2 8.5-1.5V5c-3.5-.5-6.5 0-8.5 1.5zM12 6.5v13"/>',
+  wind: '<path d="M3 9h11a3 3 0 1 0-3-3M3 15h15a3 3 0 1 1-3 3M3 12h7"/>',
+  stretch: '<circle cx="12" cy="4.5" r="1.8"/><path d="M4 9l8 1.5L20 9M12 10.5V15l-4 6M12 15l4 6"/>',
+  fire: '<path d="M12 21c4 0 7-2.7 7-6.5 0-3.8-3-6.5-4.5-8.5-.5 2.5-2 3.5-3 4C11 7.5 10 5 8.5 3 7 6 5 8.5 5 12.5 5 17.5 8 21 12 21z"/>',
 };
+const FILLED = new Set(['play', 'pause', 'skip']);
 export const hasIcon = (name) => !!P[name];
 export function icon(name, cls = '') {
   const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   s.setAttribute('viewBox', '0 0 24 24');
   s.setAttribute('width', '20');
   s.setAttribute('height', '20');
-  s.setAttribute('fill', name === 'play' ? 'currentColor' : 'none');
-  s.setAttribute('stroke', 'currentColor');
+  s.setAttribute('fill', FILLED.has(name) ? 'currentColor' : 'none');
+  s.setAttribute('stroke', FILLED.has(name) ? 'none' : 'currentColor');
   s.setAttribute('stroke-width', '1.9');
   s.setAttribute('stroke-linecap', 'round');
   s.setAttribute('stroke-linejoin', 'round');
@@ -282,9 +296,10 @@ export function chips(options, value, onChange) {
   }, o.label)));
 }
 
-export function li({ icon: ic, emoji, title, sub, right, onclick, color }) {
-  return h(onclick ? 'button' : 'div', { class: 'li', onclick },
-    ic || emoji ? h('div', { class: 'ico', style: color ? { color, background: color + '22' } : { color: 'var(--muted)' } }, ic ? icon(ic) : emoji) : null,
+/** Listenzeile im iOS-Stil: farbiges Quadrat mit weißem Icon (wie Einstellungen), ohne Farbe ein schlichtes Icon */
+export function li({ icon: ic, emoji, title, sub, right, onclick, color, cls = '' }) {
+  return h(onclick ? 'button' : 'div', { class: 'li' + (ic || emoji ? ' has-ico' : '') + (cls ? ' ' + cls : ''), onclick },
+    ic || emoji ? h('div', { class: 'ico', style: color ? { color: '#fff', background: color } : { color: 'var(--accent)', background: 'transparent' } }, ic ? icon(ic) : emoji) : null,
     h('div', { class: 'grow' }, h('div', { class: 't' }, title), sub ? h('div', { class: 's' }, sub) : null),
     right ?? null,
     onclick ? h('span', { class: 'chev' }, icon('chev')) : null);
@@ -305,9 +320,9 @@ export function badgeIcon(name, color = 'var(--muted)') {
 }
 
 /** Stepper: großer −/+ Knopf mit Zahl in der Mitte (Zahl antippen = tippen) */
-export function stepper({ value, step = 1, min = 0, max = 9999, unit = '', dec = 1, sub, onChange, small = false, label }) {
+export function stepper({ value, step = 1, min = 0, max = 9999, unit = '', dec = 1, sub, onChange, small = false, label, inline = false }) {
   const fmtV = (v) => (v == null ? '–' : Number(v).toLocaleString('de-DE', { maximumFractionDigits: dec }));
-  const wrap = h('div', { class: 'stepper' + (small ? ' small' : '') });
+  const wrap = h('div', { class: 'stepper' + (small ? ' small' : '') + (inline ? ' inline' : '') });
   const set = (v) => {
     v = v == null ? null : Math.min(max, Math.max(min, Math.round(v * 1000) / 1000));
     value = v; onChange(v); draw();
@@ -343,7 +358,7 @@ export function confetti() {
   const dpr = devicePixelRatio || 1;
   c.width = innerWidth * dpr; c.height = innerHeight * dpr;
   c.hidden = false;
-  const colors = ['#5ee6b5', '#ffd166', '#64b5ff', '#f2777a', '#a78bfa', '#ffffff'];
+  const colors = ['#30D158', '#FFD60A', '#0A84FF', '#FF453A', '#BF5AF2', '#ffffff'];
   const parts = Array.from({ length: 140 }, () => ({
     x: innerWidth / 2 + (Math.random() - .5) * 80, y: innerHeight * .35,
     vx: (Math.random() - .5) * 13, vy: -Math.random() * 13 - 4,
@@ -379,4 +394,48 @@ export function beep(times = 3) {
       o.connect(g).connect(audioCtx.destination); o.start(t); o.stop(t + .22);
     }
   } catch { /* */ }
+}
+
+/* ---------- Rad-Auswahl (wie iOS Picker) ---------- */
+/**
+ * Zahl per Drehrad wählen: ganze Zahl + Nachkommastelle. value: Zahl, onChange(v).
+ * opts: {min, max, dec: Schritt der Nachkommastelle (0.1), unit}
+ */
+export function wheelPicker({ value, min = 30, max = 250, step = 0.1, unit = 'kg', onChange }) {
+  const decs = Math.round(1 / step);
+  const ints = []; for (let i = Math.floor(min); i <= Math.ceil(max); i++) ints.push(i);
+  const fr = []; for (let i = 0; i < decs; i++) fr.push(i);
+  let iv = Math.floor(value ?? (min + max) / 2), dv = Math.round(((value ?? iv) - iv) * decs);
+  if (dv >= decs) { iv += 1; dv = 0; }
+  const ROW = 38;
+  const mk = (arr, cur, cls, fmtF) => {
+    const w = h('div', { class: 'wheel ' + cls }, h('div', { class: 'pad' }), arr.map((x) => h('div', { 'data-v': x, class: x === cur ? 'on' : '' }, fmtF(x))), h('div', { class: 'pad' }));
+    let t;
+    w.addEventListener('scroll', () => {
+      const i = Math.max(0, Math.min(arr.length - 1, Math.round(w.scrollTop / ROW)));
+      const v = arr[i];
+      [...w.querySelectorAll('[data-v]')].forEach((el) => el.classList.toggle('on', Number(el.dataset.v) === v));
+      clearTimeout(t);
+      t = setTimeout(() => { if (cls === 'dec') dv = v; else iv = v; haptic(); onChange(Math.round((iv + dv / decs) * 1000) / 1000); }, 90);
+    }, { passive: true });
+    // Antippen einer Zeile springt dorthin
+    w.addEventListener('click', (e) => { const el = e.target.closest('[data-v]'); if (el) w.scrollTo({ top: arr.indexOf(Number(el.dataset.v)) * ROW, behavior: 'smooth' }); });
+    requestAnimationFrame(() => { w.scrollTop = Math.max(0, arr.indexOf(cur)) * ROW; });
+    return w;
+  };
+  const sep = String((0.1).toLocaleString('de-DE')).charAt(1);
+  return h('div', { class: 'wheel-wrap' },
+    mk(ints, iv, 'int', (x) => x),
+    mk(fr, dv, 'dec', (x) => sep + String(x).padStart(String(decs - 1).length, '0')),
+    unit ? h('div', { class: 'wheel-u' }, unit) : null);
+}
+
+/** Großer Titel wie in iOS (Überschrift im Inhalt) */
+export function largeTitle({ caption, title, sub, right, small = false }) {
+  return h('div', { class: 'lt' },
+    h('div', { class: 'grow' },
+      caption ? h('div', { class: 'lt-cap' }, caption) : null,
+      h('h1', { class: small ? 'md' : null }, title),
+      sub ? h('div', { class: 'lt-sub' }, sub) : null),
+    right || null);
 }

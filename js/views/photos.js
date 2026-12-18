@@ -116,7 +116,16 @@ function weightLine(date) {
 }
 
 /* ---------- Vergleich ---------- */
-const cmp = { a: null, b: null, pose: 'front', mode: 'slider' };
+const cmp = { a: null, b: null, pose: 'front', mode: 'side' };
+const shortDate = (d) => fmtDate(d, { day: 'numeric', month: 'short', year: '2-digit' });
+const kgText = (d) => { const w = avg7(d); return w ? `${fmtMax(w, 1)} kg` : '– kg'; };
+
+/** Zwei Fotos nebeneinander mit Datum + Ø-Gewicht darunter */
+function sideBySide(pa, pb, da, db) {
+  return h('div', null,
+    h('div', { class: 'cmp' }, [[pa, 'Vorher'], [pb, 'Nachher']].map(([p, tag]) => h('div', { class: 'ph' }, p ? bigImg(p) : 'kein Foto', h('span', { class: 'tag' }, tag)))),
+    h('div', { class: 'cmp-lab' }, [da, db].map((d) => h('div', null, h('b', null, shortDate(d)), kgText(d)))));
+}
 
 function compareCard() {
   const dates = photoDates();
@@ -125,18 +134,33 @@ function compareCard() {
   if (!dates.includes(cmp.b)) cmp.b = dates[0];
   const pa = photoFor(cmp.a, cmp.pose), pb = photoFor(cmp.b, cmp.pose);
   const dateSel = (key) => h('select', { onchange: (e) => { cmp[key] = e.target.value; render(); } },
-    dates.map((d) => h('option', { value: d, selected: d === cmp[key] }, fmtDate(d, { day: 'numeric', month: 'short', year: '2-digit' }))));
+    dates.map((d) => h('option', { value: d, selected: d === cmp[key] }, shortDate(d))));
   const wa = avg7(cmp.a), wb = avg7(cmp.b);
+  const days = Math.abs(daysBetween(cmp.a, cmp.b));
   return h('div', { class: 'card' },
-    h('div', { class: 'card-h' }, h('h3', null, 'Vergleich'), h('div', { style: { width: '170px' } }, seg([{ value: 'slider', label: 'Schieber' }, { value: 'side', label: 'Nebeneinander' }], cmp.mode, (v) => { cmp.mode = v; render(); }))),
-    h('div', { class: 'mb' }, chips(POSES.map((p) => ({ value: p.id, label: p.label })), cmp.pose, (v) => { cmp.pose = v; render(); })),
+    h('div', { class: 'card-h' }, h('h3', null, 'Vergleich'), h('div', { style: { width: '190px' } }, seg([{ value: 'side', label: 'Nebeneinander' }, { value: 'slider', label: 'Schieber' }], cmp.mode, (v) => { cmp.mode = v; render(); }))),
+    h('div', { class: 'mb' }, seg(POSES.map((p) => ({ value: p.id, label: p.label })), cmp.pose, (v) => { cmp.pose = v; render(); })),
     h('div', { class: 'grid2 mb' }, h('label', { class: 'field', style: { marginBottom: 0 } }, h('span', null, 'Vorher'), dateSel('a')), h('label', { class: 'field', style: { marginBottom: 0 } }, h('span', null, 'Nachher'), dateSel('b'))),
-    cmp.mode === 'side' || !pa || !pb
-      ? h('div', { class: 'cmp' }, [pa, pb].map((p) => h('div', { class: 'ph' }, p ? bigImg(p) : 'kein Foto')))
-      : slider(pa, pb),
+    cmp.mode === 'side' || !pa || !pb ? sideBySide(pa, pb, cmp.a, cmp.b) : slider(pa, pb),
     h('div', { class: 'small muted center mt-s' },
-      `${daysBetween(cmp.a, cmp.b)} Tage`,
-      wa && wb ? ` · Ø-Gewicht ${fmtMax(wa, 1)} → ${fmtMax(wb, 1)} kg (${wb - wa >= 0 ? '+' : ''}${fmtMax(wb - wa, 1)} kg)` : ''));
+      `${days} ${days === 1 ? 'Tag' : 'Tage'} dazwischen`,
+      wa && wb ? ` · ${wb - wa >= 0 ? '+' : '−'}${fmtMax(Math.abs(wb - wa), 1)} kg` : ''),
+    cmp.mode === 'slider' && pa && pb ? h('div', { class: 'xs dim center' }, 'Mit dem Finger über das Bild ziehen.') : null);
+}
+
+/** Für Fortschritt: erstes und neuestes Foto (Vorne) nebeneinander */
+export function photoHighlight() {
+  const dates = photoDates();
+  if (!dates.length) return null;
+  const head = h('div', { class: 'hc-h', style: { color: 'var(--blue)' } }, icon('camera'), h('span', { class: 'tt' }, 'Fotos'), h('span', { class: 'meta' }, dates.length === 1 ? '1 Foto-Tag' : `${dates.length} Foto-Tage`), h('span', { class: 'chev' }, icon('chev')));
+  if (dates.length < 2) return h('button', { class: 'hc', onclick: () => go('mehr/fotos') }, head, h('div', { class: 'small muted mt-s' }, 'Ab dem zweiten Foto-Tag siehst du hier vorher und nachher nebeneinander.'));
+  const first = dates[dates.length - 1], last = dates[0];
+  const pose = (d) => POSES.map((p) => photoFor(d, p.id)).find(Boolean);
+  const pf = photoFor(first, 'front') && photoFor(last, 'front') ? 'front' : null;
+  const pa = pf ? photoFor(first, pf) : pose(first), pb = pf ? photoFor(last, pf) : pose(last);
+  return h('button', { class: 'hc', style: { width: '100%', textAlign: 'left' }, onclick: () => { cmp.a = first; cmp.b = last; cmp.pose = pa?.pose || 'front'; cmp.mode = 'side'; go('mehr/fotos'); } },
+    head,
+    h('div', { style: { marginTop: '10px' } }, sideBySide(pa, pb, first, last)));
 }
 function slider(pa, pb) {
   const top = bigImg(pa, 'top');
@@ -167,7 +191,7 @@ export function photosView() {
     title: 'Fortschrittsfotos', back: 'fortschritt',
     node: h('div', null,
       h('div', { class: 'card accent' },
-        h('div', { class: 'row' }, badgeIcon('camera', '#5ee6b5'),
+        h('div', { class: 'row' }, badgeIcon('camera', '#30D158'),
           h('div', { class: 'grow' },
             h('div', { class: 'bold' }, p.day == null ? 'Foto-Tag festlegen' : `Foto-Tag: ${WD_LONG[p.day]}`),
             h('div', { class: 'small muted' }, p.day == null ? 'Einmal pro Woche, am selben Tag – die App erinnert dich.' : nextDay === today ? 'Heute ist Foto-Tag.' : `Nächster: ${fmtDate(nextDay)}`))),

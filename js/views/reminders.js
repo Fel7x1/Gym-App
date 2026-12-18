@@ -70,7 +70,7 @@ export function reminderList(date = todayStr(), now = new Date()) {
   // Abend-Check (ab 22 Uhr): Social Media & „Heute gezockt?“
   if (p.night) {
     const ev = eveningTarget(now);
-    if (ev) { const m = eveningMissing(ev); if (m.social || m.gamed) add({ icon: 'phone', label: 'Abend-Check', onclick: () => openEvening(ev) }); }
+    if (ev) { const m = eveningMissing(ev); if (m.social || m.gamed || m.read || m.mood) add({ icon: 'phone', label: 'Abend-Check', onclick: () => openEvening(ev) }); }
   }
   // Wochenrückblick (So ab 12 Uhr, Mo bis 12 Uhr)
   if (p.review && reviewDue(now)) add({ icon: 'chart', label: 'Wochenrückblick', onclick: () => openReview() });
@@ -147,7 +147,7 @@ export function remindersView() {
       h('div', { class: 'section-t' }, 'Woche & Abend'),
       h('div', { class: 'card' },
         toggleRow('Wochenrückblick', p.review, (on) => set({ review: on }), 'Sonntags ab 12 Uhr (bis Montagmittag)'),
-        toggleRow('Abend-Check', p.night, (on) => set({ night: on }), `Social Media & „Heute gezockt?“ ab ${eveningPrefs().from} Uhr`),
+        toggleRow('Abend-Check', p.night, (on) => set({ night: on }), `Social Media, Lesen, Stimmung, „Heute gezockt?“ ab ${eveningPrefs().from} Uhr`),
         toggleRow('Foto-Tag', p.photo, (on) => set({ photo: on }), 'An deinem Foto-Tag (unter Fortschrittsfotos)'),
         toggleRow('Wöchentliche Termine', p.appts, (on) => set({ appts: on }), 'Aus Checkliste & Termine'),
         toggleRow('Reste im Kühlschrank', p.leftovers, (on) => set({ leftovers: on }))),
