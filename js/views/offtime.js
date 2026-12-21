@@ -39,14 +39,13 @@ export function offCard() {
   if (body) return h('section', { class: 'hc tap', role: 'button', tabindex: '0', style: { paddingTop: '6px' }, onclick: () => { haptic(); openOff(); }, onkeydown: (e) => { if (e.key === 'Enter' && e.target === e.currentTarget) openOff(); } }, body);
   const p = plannedOff();
   if (!p) return null;
-  return h('button', { class: 'next-line', style: { paddingTop: 0, paddingBottom: '12px' }, onclick: () => { haptic(); openOff(); } },
+  return h('button', { class: 'next-line', style: { paddingTop: 0, paddingBottom: '12px' }, onclick: () => { haptic(); openOff(p); } },
     h('span', null, `${OFF_KINDS[p.kind].label} geplant `, h('b', null, p.from === addDays(todayStr(), 1) ? 'ab morgen' : `ab ${shortDate(p.from)}`)), icon('chev'));
 }
 
-/** Blatt „Krank oder Pause“. Gibt es schon einen laufenden oder geplanten Zeitraum, wird dieser geändert. */
-export function openOff() {
+/** Blatt „Krank oder Pause“. old: Zeitraum, der geändert wird (Standard: der laufende, sonst ein neuer) */
+export function openOff(old = offRun(todayStr())) {
   const today = todayStr();
-  const old = offRun(today) || plannedOff();
   const st = old ? { kind: old.kind, from: old.from, len: old.to ? daysBetween(old.from, old.to) + 1 : Math.max(3, daysBetween(old.from, today) + 1), open: old.to == null, pick: false }
     : { kind: 'krank', from: today, len: 3, open: false, pick: false };
   const quick = [[addDays(today, -1), 'Gestern'], [today, 'Heute'], [addDays(today, 1), 'Morgen']];

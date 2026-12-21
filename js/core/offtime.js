@@ -22,10 +22,10 @@ export function offRun(date, periods = offPeriods()) {
   const p = periods.find((x) => covers(x, date));
   return p ? { ...p, n: daysBetween(p.from, date) + 1, len: p.to ? daysBetween(p.from, p.to) + 1 : null } : null;
 }
-/** „Tag 1 von 3“, bei offenem Ende „seit 2 Tagen“ bzw. „seit heute“ */
+/** „Tag 1 von 3“, bei offenem Ende nur „Tag 2“, bei einem einzelnen Tag „1 Tag“ */
 export function offText(run) {
-  if (run.len != null) return run.len > 1 ? `Tag ${run.n} von ${run.len}` : run.n === 1 ? 'nur heute' : '';
-  return run.n === 1 ? 'seit heute' : `Tag ${run.n}, Ende offen`;
+  if (run.len === 1) return '1 Tag';
+  return `Tag ${run.n}${run.len ? ` von ${run.len}` : ''}`;
 }
 /** Als Nächstes geplanter Zeitraum (Beginn nach heute) */
 export const plannedOff = (today = todayStr()) => offPeriods().find((p) => p.from > today) || null;

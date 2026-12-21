@@ -59,7 +59,7 @@ function trainingMenu(anchor) {
     { icon: 'listDots', label: 'Übungen', onclick: () => go('training/uebungen') },
     { icon: 'sliders', label: 'Volumen-Ziele', onclick: editVolumeTargets },
     null,
-    { icon: 'thermo', label: 'Krank oder Pause', onclick: openOff },
+    { icon: 'thermo', label: 'Krank oder Pause', onclick: () => openOff() },
   ]);
 }
 

@@ -4,7 +4,7 @@ import { h, svgEl, icon, sheet, toast, haptic, li } from '../ui.js';
 import { day, updDay } from '../db.js';
 import { todayStr, parseDate, fmtDate, fmt, fmtMax, weekdayIdx, lastNDates, WD } from '../util.js';
 import { habitIndex, creatineList, HABITS } from '../core/habits.js';
-import { OFF_KINDS, offPeriods, offRun, offText, setOff, clearOff } from '../core/offtime.js';
+import { OFF_KINDS, offPeriods, offRun, offText, setOff, clearOff, endOff } from '../core/offtime.js';
 import { lifestyle, targets, profile, stepsGoal } from '../core/settings.js';
 import { openSteps, openSleep } from './lifestyle.js';
 import { openNutritionOn } from './nutrition.js';
@@ -22,14 +22,14 @@ let month = null; // angezeigter Monat, null = aktueller
 /** Von „Heute“ oder aus der Suche öffnen: immer mit dem aktuellen Monat */
 export function openHabits() { month = null; go('gewohnheiten'); }
 
-/** Kleiner Ring mit Text in der Mitte */
+/** Kleiner Ring, auf Wunsch mit Text in der Mitte */
 function ring(size, stroke, frac, color, center) {
   const r = (size - stroke) / 2, c = 2 * Math.PI * r;
   const svg = svgEl('svg', { viewBox: `0 0 ${size} ${size}`, width: size, height: size, 'aria-hidden': 'true' });
   const base = { cx: size / 2, cy: size / 2, r, fill: 'none', 'stroke-width': stroke };
   svg.append(svgEl('circle', { ...base, stroke: 'rgba(118,118,128,.32)' }));
-  if (frac > 0) svg.append(svgEl('circle', { ...base, stroke: color, 'stroke-linecap': 'round', 'stroke-dasharray': `${Math.min(1, frac) * c} ${c}`, transform: `rotate(-90 ${size / 2} ${size / 2})` }));
-  return h('span', { class: 'hb-ring', style: { width: size + 'px', height: size + 'px' } }, svg, h('span', { class: 'r' }, center));
+  if (frac > 0) svg.append(svgEl('circle', { ...base, stroke: color, 'stroke-linecap': frac > .9 && frac < 1 ? 'butt' : 'round', 'stroke-dasharray': `${Math.min(1, frac) * c} ${c}`, transform: `rotate(-90 ${size / 2} ${size / 2})` }));
+  return h('span', { class: 'hb-ring', style: { width: size + 'px', height: size + 'px' } }, svg, center ? h('span', { class: 'r' }, center) : null);
 }
 const offIcon = (kind) => icon(OFF_KINDS[kind].icon);
 
@@ -91,7 +91,7 @@ function balanceCard(ix, cur) {
   return h('section', { class: 'hc' },
     h('h2', { class: 'hb-h' }, month === cur ? `${name} bisher` : name),
     m.n ? h('div', { class: 'hb-rings', style: { gridTemplateColumns: `repeat(${ix.total}, minmax(0, 1fr))` } }, m.per.map((x) => h('div', { 'aria-label': `${x.name}: ${x.ok} von ${x.n} Tagen` },
-      ring(44, 5, x.ok / x.n, x.color, fmt(x.ok)), h('span', { class: 'n' }, x.short), h('span', { class: 'd r' }, `${x.ok}/${x.n}`)))) : null,
+      ring(44, 5, x.ok / x.n, x.color), h('span', { class: 'n' }, x.short), h('span', { class: 'd r' }, `${x.ok}/${x.n}`)))) : null,
     h('p', { class: 'small muted', style: { margin: m.n ? '14px 0 0' : '6px 0 0' } },
       !m.n ? 'Noch kein abgeschlossener Tag in diesem Monat.'
         : m.missed.length ? `Am häufigsten gefehlt: ${m.missed.map((x) => `${x.short} ${x.miss}×`).join(', ')}` : 'Bisher hat nichts gefehlt.'),
@@ -131,7 +131,8 @@ export function openHabitDay(date) {
       h('div', { class: 'hb-sum hb-offsum' }, offIcon(kind), [OFF_KINDS[kind].label, run.len === 1 ? null : offText(run)].filter(Boolean).join(' · ')),
       h('p', { class: 'muted', style: { margin: '10px 0 18px', lineHeight: 1.45 } }, 'Der Tag zählt nicht mit. Deine Serie läuft danach weiter und die Monatsbilanz lässt ihn aus.'),
       h('button', { class: 'btn block', onclick: () => {
-        clearOff(d); choose = false;
+        if (run.to == null && d === todayStr()) endOff(); else clearOff(d); // bei „Ende offen“ ginge es sonst morgen weiter
+        choose = false;
         haptic(); toast('Markierung entfernt');
         if (!habitIndex().day(d).rows.length) api.close(); // geplanter Tag in der Zukunft: sonst nichts zu zeigen
         render();
