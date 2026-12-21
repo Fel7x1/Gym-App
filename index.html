@@ -19,7 +19,7 @@
 <body>
   <div id="app">
     <header id="top"></header>
-    <main id="view"><p id="boot-msg" style="color:#98989f;text-align:center;padding-top:40vh">Gym 2.0.0 lädt …</p></main>
+    <main id="view"><p id="boot-msg" style="color:#98989f;text-align:center;padding-top:40vh">Gym 2.1.0 lädt …</p></main>
     <div id="fab"></div>
     <div id="timer" hidden></div>
   </div>
@@ -64,7 +64,7 @@
     boot.step('start');
     var auto = boot.last && /^(card|head):/.test(boot.last);
     // Hängende Karten bleiben übersprungen, bis eine neue Version kommt (Schlüssel mit Version).
-    var SKIP = 'gym-skip-2.0.0';
+    var SKIP = 'gym-skip-2.1.0';
     try { boot.skip = JSON.parse(localStorage.getItem(SKIP) || '[]'); } catch (e) { boot.skip = []; }
     if (auto && boot.skip.indexOf(boot.last) < 0) { boot.skip.push(boot.last); try { localStorage.setItem(SKIP, JSON.stringify(boot.skip)); } catch (e) { /* */ } }
     boot.choice = Promise.resolve('normal');

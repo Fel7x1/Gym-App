@@ -3,6 +3,7 @@ import { all, get, setting, setSetting } from '../db.js';
 import { BASE_EXERCISES } from '../data/exercises.js';
 import { lifestyle } from './settings.js';
 import { todayStr, addDays, weekDates, avg, round, daysBetween } from '../util.js';
+import { offPeriods, offAt } from './offtime.js';
 
 const baseMap = new Map(BASE_EXERCISES.map((e) => [e.id, e]));
 export function allExercises() {
@@ -238,12 +239,14 @@ export function deloadSuggestion() {
   return { signals, weeksSince };
 }
 
-/** Trainingswochen-Serie (Wochen mit mind. 1 Training) */
+/** Trainingswochen-Serie (Wochen mit mind. 1 Training). Wochen mit 3 oder mehr Tagen krank/Pause unterbrechen sie nicht. */
 export function weekStreak() {
   const ws = new Set(workouts().map((w) => weekDates(w.date)[0]));
+  const off = offPeriods();
+  const frozen = (d) => off.length > 0 && weekDates(d).filter((x) => offAt(x, off)).length >= 3;
   let n = 0, d = weekDates(todayStr())[0];
   if (!ws.has(d)) d = addDays(d, -7);
-  while (ws.has(d)) { n++; d = addDays(d, -7); }
+  while (ws.has(d) || frozen(d)) { if (ws.has(d)) n++; d = addDays(d, -7); }
   return n;
 }
 

@@ -11,10 +11,14 @@ import { kcalOf } from '../core/nutrition.js';
 import { put, del } from '../db.js';
 import { addWater, waterTotal, caffeineSummary, openCaffeine } from './lifestyle.js';
 import { dayNav, progressRow, microList, microSummary, kv, badge } from './common.js';
-import { render } from '../router.js';
+import { render, go } from '../router.js';
 
 let navDate = null;
 const refresh = () => render();
+/** Ein bestimmter Tag, z. B. aus dem Gewohnheiten-Kalender. Beim Verlassen der Seite gilt wieder „Heute“. */
+let guest = false;
+export function openNutritionOn(date) { navDate = date; guest = true; go('ernaehrung'); }
+window.addEventListener('hashchange', () => { if (guest && location.hash !== '#ernaehrung') { guest = false; navDate = null; } });
 
 export function nutritionView() {
   if (!navDate || navDate > todayStr()) navDate = todayStr();
@@ -71,19 +75,58 @@ export function nutritionView() {
   };
 }
 
+/* ---------- Mahlzeiten zum Auf- und Zuklappen (2.1.0) ---------- */
+// Einstellung 'mealOpen': {Mahlzeit-ID: true}. Gilt für alle Tage und bleibt, bis man es ändert. Ohne Eintrag ist die Mahlzeit zu.
+const isOpen = (id) => !!setting('mealOpen', {})[id];
+
+/**
+ * Karte einer Mahlzeit. Zugeklappt nur Name und Summen, das Plus bleibt immer erreichbar.
+ * sub(open) liefert die Zeile unter dem Namen, rows die Einträge, foot den Rest darunter.
+ */
+function foldCard({ id, name, color, sub, rows, foot, addLabel, onAdd }) {
+  let open = isOpen(id);
+  const subEl = h('div', { class: 'xs muted' }, sub(open));
+  const body = h('div', { class: 'fold-b', id: 'fold-' + id }, h('div', null, rows, foot || null));
+  const head = h('button', { class: 'meal-h grow', 'aria-controls': 'fold-' + id, onclick: () => {
+    haptic();
+    open = !open;
+    setSetting('mealOpen', { ...setting('mealOpen', {}), [id]: open });
+    draw();
+  } },
+    h('span', { class: 'bar-col', style: { background: color } }),
+    h('div', { class: 'grow' }, h('div', { class: 'bold fold-n' }, name, h('span', { class: 'fold-i' }, icon('chevDown'))), subEl));
+  const card = h('div', { class: 'card fold' },
+    h('div', { class: 'card-h' }, head, h('button', { class: 'icon-btn acc', 'aria-label': addLabel, onclick: onAdd }, icon('plus'))), body);
+  function draw() {
+    card.classList.toggle('open', open);
+    head.setAttribute('aria-expanded', String(open));
+    body.inert = !open;
+    subEl.textContent = sub(open);
+  }
+  draw();
+  return card;
+}
+
 function mealSection(date, m) {
   const es = mealEntries(date, m.id);
   const tg = mealTarget(m);
   const kcal = es.reduce((s, e) => s + entryNut(e).kcal, 0);
   const p = es.reduce((s, e) => s + entryNut(e).p, 0);
-  return h('div', { class: 'card' },
-    h('div', { class: 'card-h', style: { marginBottom: es.length ? '6px' : 0 } },
-      h('button', { class: 'meal-h grow', style: { textAlign: 'left' }, onclick: () => openMealDetail(date, m.id) },
-        h('span', { class: 'bar-col', style: { background: m.color } }),
-        h('div', null, h('div', { class: 'bold' }, m.name), h('div', { class: 'xs muted' }, `${fmt(kcal)} / ${fmt(tg.kcal)} kcal · ${fmtMax(p)} g Eiweiß`))),
-      h('button', { class: 'icon-btn acc', 'aria-label': 'Hinzufügen', onclick: () => openFoodPicker({ date, meal: m.id }) }, icon('plus'))),
-    !es.length ? quickChips(date, m) : null,
-    es.map((e) => {
+  const add = () => openFoodPicker({ date, meal: m.id });
+  // Noch leer: nichts zum Aufklappen, dafür „Wie gestern“ und passende Vorlagen
+  if (!es.length) {
+    return h('div', { class: 'card fold' },
+      h('div', { class: 'card-h' },
+        h('button', { class: 'meal-h grow', onclick: () => openMealDetail(date, m.id) },
+          h('span', { class: 'bar-col', style: { background: m.color } }),
+          h('div', { class: 'grow' }, h('div', { class: 'bold' }, m.name), h('div', { class: 'xs muted' }, `0 / ${fmt(tg.kcal)} kcal · 0 g Eiweiß`))),
+        h('button', { class: 'icon-btn acc', 'aria-label': `${m.name}: hinzufügen`, onclick: add }, icon('plus'))),
+      quickChips(date, m));
+  }
+  return foldCard({
+    id: m.id, name: m.name, color: m.color, addLabel: `${m.name}: hinzufügen`, onAdd: add,
+    sub: (open) => (open ? `${fmt(kcal)} / ${fmt(tg.kcal)} kcal · ${fmt(p)} g Eiweiß` : `${es.length} Lebensmittel · ${fmt(kcal)} kcal · ${fmt(p)} g Eiweiß`),
+    rows: es.map((e) => {
       const n = entryNut(e);
       return h('button', { class: 'food-row', onclick: () => openAmount(e.food, {
         g: e.g, addLabel: 'Speichern', time: e.time,
@@ -92,7 +135,9 @@ function mealSection(date, m) {
       }) },
         h('div', { class: 'grow' }, h('div', { class: 'n ellipsis' }, e.food.name), h('div', { class: 'm' }, `${fmt(e.g)} ${unitOf(e.food)} · E ${fmtMax(n.p)} · K ${fmtMax(n.c)} · F ${fmtMax(n.f)}`)),
         h('div', { class: 'k' }, fmt(n.kcal)));
-    }));
+    }),
+    foot: h('button', { class: 'plain-btn fold-more', onclick: () => openMealDetail(date, m.id) }, 'Nährwerte der Mahlzeit'),
+  });
 }
 
 /** Leere Mahlzeit: „Wie gestern“ und passende Vorlagen mit einem Tipp */
@@ -111,13 +156,22 @@ function drinksSection(date) {
   const t = totals(es);
   const ml = es.reduce((a, e) => a + e.g, 0);
   const caf = caffeineSummary(date);
-  return h('div', { class: 'card' },
-    h('div', { class: 'card-h', style: { marginBottom: es.length ? '6px' : 0 } },
-      h('div', { class: 'meal-h grow' },
-        h('span', { class: 'bar-col', style: { background: '#64D2FF' } }),
-        h('div', null, h('div', { class: 'bold' }, 'Getränke'), h('div', { class: 'xs muted' }, `${fmtMax(ml / 1000, 2)} l · ${fmt(t.kcal)} kcal${caf.total ? ` · ${fmt(caf.total)} mg Koffein` : ''}`))),
-      h('button', { class: 'icon-btn acc', 'aria-label': 'Getränk hinzufügen', onclick: () => openFoodPicker({ date, meal: DRINK_MEAL }) }, icon('plus'))),
-    es.map((e) => {
+  const add = () => openFoodPicker({ date, meal: DRINK_MEAL });
+  const cafLink = caf.total ? h('button', { class: 'plain-btn fold-more', onclick: () => openCaffeine(date) }, 'Koffein-Verlauf ansehen') : null;
+  const sums = `${fmtMax(ml / 1000, 2)} l · ${fmt(t.kcal)} kcal${caf.total ? ` · ${fmt(caf.total)} mg Koffein` : ''}`;
+  if (!es.length) {
+    return h('div', { class: 'card fold' },
+      h('div', { class: 'card-h' },
+        h('div', { class: 'meal-h grow' },
+          h('span', { class: 'bar-col', style: { background: '#64D2FF' } }),
+          h('div', { class: 'grow' }, h('div', { class: 'bold' }, 'Getränke'), h('div', { class: 'xs muted' }, sums))),
+        h('button', { class: 'icon-btn acc', 'aria-label': 'Getränk hinzufügen', onclick: add }, icon('plus'))),
+      cafLink);
+  }
+  return foldCard({
+    id: DRINK_MEAL, name: 'Getränke', color: '#64D2FF', addLabel: 'Getränk hinzufügen', onAdd: add,
+    sub: (open) => (open ? sums : `${es.length} ${es.length === 1 ? 'Getränk' : 'Getränke'} · ${sums}`),
+    rows: es.map((e) => {
       const n = entryNut(e);
       return h('button', { class: 'food-row drink-row', onclick: () => openAmount(e.food, {
         g: e.g, addLabel: 'Speichern', time: e.time,
@@ -127,7 +181,8 @@ function drinksSection(date) {
         h('div', { class: 'grow' }, h('div', { class: 'n ellipsis' }, e.food.name), h('div', { class: 'm' }, [e.time, `${fmt(e.g)} ${unitOf(e.food)}`, n.caf ? `${fmt(n.caf)} mg Koffein` : null].filter(Boolean).join(' · '))),
         h('div', { class: 'k' }, fmt(n.kcal)));
     }),
-    caf.total ? h('button', { class: 'plain-btn mt-s', onclick: () => openCaffeine(date) }, 'Koffein-Verlauf ansehen') : null);
+    foot: cafLink,
+  });
 }
 
 function weekCard(date) {

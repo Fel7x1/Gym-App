@@ -1,5 +1,5 @@
 // Tab „Training“: eigene Pläne, Training loggen, Pausentimer, Progression, PRs, Volumen, Deload.
-import { h, icon, sheet, toast, haptic, confetti, confirmSheet, formSheet, field, chips, empty, li, unlockAudio, bar, stepper, seg, toggleRow } from '../ui.js';
+import { h, icon, sheet, toast, haptic, confetti, confirmSheet, formSheet, field, chips, empty, li, unlockAudio, bar, stepper, seg, toggleRow, popMenu } from '../ui.js';
 import { all, get, put, del, setting, setSetting } from '../db.js';
 import { fmt, fmtMax, num, todayStr, addDays, relDay, fmtDate, uid, round, norm, weekDates, daysBetween } from '../util.js';
 import { MUSCLES } from '../data/exercises.js';
@@ -10,6 +10,7 @@ import { startRest, stopRest } from '../timer.js';
 import { lineChart } from '../charts.js';
 import { render, go } from '../router.js';
 import { badge } from './common.js';
+import { offCard, openOff } from './offtime.js';
 
 const refresh = () => render();
 const DEFAULT_TARGET = { sets: 3, rmin: 8, rmax: 12, rir: 2, rest: 120 };
@@ -25,8 +26,9 @@ export function trainingView() {
   const recent = [...workouts()].reverse().slice(0, 12);
   return {
     title: 'Training',
-    actions: [h('button', { class: 'icon-btn', 'aria-label': 'Übungen', onclick: () => go('training/uebungen') }, icon('listDots'))],
+    actions: [h('button', { class: 'icon-btn', 'aria-label': 'Mehr zum Training', 'aria-haspopup': 'menu', onclick: (e) => { haptic(); trainingMenu(e.currentTarget); } }, icon('more'))],
     node: h('div', null,
+      offCard(),
       deloadCard(),
       ps.length ? h('div', { class: 'card accent' },
         h('div', { class: 'small muted' }, 'Als Nächstes'),
@@ -49,6 +51,16 @@ export function trainingView() {
         return li({ icon: w.deload ? 'leaf' : 'dumbbell', title: w.name, sub: `${relDay(w.date)} · ${sets} Sätze · ${w.ex.length} Übungen${w.end && w.start ? ' · ' + Math.round((w.end - w.start) / 60000) + ' Min.' : ''}`, right: prs ? h('span', { class: 'badge g' }, icon('trophy'), String(prs)) : null, onclick: () => workoutDetail(w) });
       })) : empty('trend', 'Noch keine Trainings gespeichert.')),
   };
+}
+
+/** „…“ oben rechts: Dinge, die man selten braucht */
+function trainingMenu(anchor) {
+  popMenu(anchor, [
+    { icon: 'listDots', label: 'Übungen', onclick: () => go('training/uebungen') },
+    { icon: 'sliders', label: 'Volumen-Ziele', onclick: editVolumeTargets },
+    null,
+    { icon: 'thermo', label: 'Krank oder Pause', onclick: openOff },
+  ]);
 }
 
 /* =================== Deload =================== */

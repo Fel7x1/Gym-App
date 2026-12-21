@@ -40,7 +40,7 @@ export function openSleep(date = todayStr()) {
   const l = lifestyle();
   const vals = { bed: d.sleep?.bed || l.bedtime, wake: d.sleep?.wake || l.wake, h: d.sleep?.h ?? '', q: d.sleep?.q || 3 };
   const calc = () => { const b = timeToMin(vals.bed), w = timeToMin(vals.wake); if (b == null || w == null) return null; return Math.round((((w - b) + 1440) % 1440) / 6) / 10; };
-  const s = sheet('Schlaf letzte Nacht', () => h('div', null,
+  const s = sheet(date === todayStr() ? 'Schlaf letzte Nacht' : `Schlaf · Nacht auf ${relDay(date)}`, () => h('div', null,
     h('div', { class: 'grid2' },
       field({ key: 'bed', label: 'Eingeschlafen', type: 'time', onInput: () => upd() }, vals),
       field({ key: 'wake', label: 'Aufgewacht', type: 'time', onInput: () => upd() }, vals)),
@@ -57,7 +57,7 @@ export function openSleep(date = todayStr()) {
 export function openSteps(date = todayStr()) {
   const d = day(date);
   const ts = cardioSteps(d);
-  formSheet('Schritte', [{ key: 's', label: `Schritte aus der Health-App (Ziel ${fmt(stepsGoal())})`, type: 'number', int: true, value: d.steps ?? '', hint: 'Steht in der Health-App unter „Schritte“.' }], (v) => {
+  formSheet(date === todayStr() ? 'Schritte' : `Schritte · ${relDay(date)}`, [{ key: 's', label: `Schritte aus der Health-App (Ziel ${fmt(stepsGoal())})`, type: 'number', int: true, value: d.steps ?? '', hint: 'Steht in der Health-App unter „Schritte“.' }], (v) => {
     updDay(date, { steps: num(v.s) }); refresh();
   }, { extra: () => h('div', { class: 'mb' },
     ts ? h('div', { class: 'small muted mb' }, `Dazu kommen ${fmt(ts)} geschätzte Schritte vom Laufband (${d.cardio.min} Min. · ${fmtMax(d.cardio.kmh, 1)} km/h).`) : null,

@@ -97,3 +97,10 @@ export function dayNav(date, onChange) {
 export function badge(text, kind = '') {
   return h('span', { class: 'badge ' + kind }, text);
 }
+
+/** Kopfzeile einer Karte wie in Health: farbiges Icon + Bereich, rechts Info + Pfeil */
+export function cardHead(ic, label, color, meta, chev = true) {
+  return h('div', { class: 'hc-h', style: { color } }, icon(ic), h('span', { class: 'tt' }, label),
+    meta ? h('span', { class: 'meta' }, meta) : null,
+    chev ? h('span', { class: 'chev' }, icon('chev')) : null);
+}
