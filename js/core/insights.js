@@ -7,6 +7,7 @@ import { workouts, exHistory, isWork, exById } from './training.js';
 import { caffeineSummary, waterTotal } from '../views/lifestyle.js';
 import { weekDates, isoWeek } from '../util.js';
 import { stepsOf, socialMin } from './activity.js';
+import { offPeriods, offAt } from './offtime.js';
 
 export function weights(days = 120) {
   const from = addDays(todayStr(), -days);
@@ -133,12 +134,13 @@ export function tips() {
   return out;
 }
 
-/** Erfassungs-Serie (Tage in Folge mit Ernährungseinträgen) */
+/** Erfassungs-Serie (Tage in Folge mit Ernährungseinträgen). Tage mit krank/Pause unterbrechen sie nicht. */
 export function logStreak() {
   const dates = new Set(all('log').map((e) => e.date));
+  const off = offPeriods();
   let d = todayStr(), n = 0;
   if (!dates.has(d)) d = addDays(d, -1);
-  while (dates.has(d)) { n++; d = addDays(d, -1); }
+  while (dates.has(d) || offAt(d, off)) { if (dates.has(d)) n++; d = addDays(d, -1); }
   return n;
 }
 export { sum, parseDate };

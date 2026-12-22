@@ -10,6 +10,8 @@ import { openAmount, openFoodPicker, logFood } from './food.js';
 import { exerciseDetail, startWorkout } from './training.js';
 import { openRoutine } from './mind.js';
 import { openWeight, openSleep, openSteps, openWater, openCaffeine, openDayCheck } from './lifestyle.js';
+import { openHabits } from './habits.js';
+import { openOff } from './offtime.js';
 import { go, render } from '../router.js';
 
 /** Bereiche der App mit Suchwörtern */
@@ -19,6 +21,8 @@ const PAGES = [
   ['Trainingstage', 'plan push pull beine', 'list', '#30D158', () => go('training/plaene')],
   ['Übungen', 'übungsbibliothek technik', 'book', '#30D158', () => go('training/uebungen')],
   ['Fortschritt', 'gewicht verlauf rekorde wochenrückblick', 'trend', '#BF5AF2', () => go('fortschritt')],
+  ['Gewohnheiten', 'kalender serie streak kreatin schritte schlaf eiweiß ruhetag', 'cal', '#30B0AA', () => openHabits()],
+  ['Krank oder Pause', 'krankheit urlaub fieber erkältung pausentag', 'thermo', '#8E8E93', () => openOff()],
   ['Gewicht eintragen', 'waage wiegen kg', 'scale', '#BF5AF2', () => openWeight()],
   ['Schlaf eintragen', 'bett aufwachen', 'moon', '#5E5CE6', () => openSleep()],
   ['Schritte eintragen', 'gehen laufen', 'steps', '#FF453A', () => openSteps()],

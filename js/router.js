@@ -86,6 +86,7 @@ export function render(keepScroll = true) {
   current = p.raw;
   onScroll();
   step('idle');
+  document.dispatchEvent(new Event('app:render')); // offene Blätter, die Tageswerte zeigen, ziehen mit
 }
 
 /** Knöpfe in der Navigationsleiste im Glas-Stil */
@@ -126,7 +127,7 @@ function errorView(e, p) {
 
 /* ---------- Vom linken Rand wischen = zurück ---------- */
 let sw = null;
-const blocked = () => current === 'heute' || topSheet() || document.querySelector('#timer.full, .mplayer');
+const blocked = () => current === 'heute' || topSheet() || document.querySelector('#timer.full, .mplayer, .pop-back');
 document.addEventListener('touchstart', (e) => {
   if (e.touches.length !== 1 || blocked()) { sw = null; return; }
   const t = e.touches[0];

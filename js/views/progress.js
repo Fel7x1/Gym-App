@@ -15,6 +15,8 @@ import { waterTotal } from './lifestyle.js';
 import { lineChart } from '../charts.js';
 import { openWeight } from './lifestyle.js';
 import { kv, badge } from './common.js';
+import { openHabits } from './habits.js';
+import { habitIndex } from '../core/habits.js';
 import { render, go, errorBox } from '../router.js';
 
 const st = { metric: 'weight', ex: null, range: 90, week: 0, exMetric: 'top', wr: 8, allRec: false };
@@ -36,6 +38,7 @@ export function progressView() {
       safe(tipsCard),
       h('div', { class: 'h2' }, 'Details'),
       safe(streakRow),
+      safe(habitRow),
       safe(reviewCard),
       safe(metricCard),
       safe(strengthCard),
@@ -106,6 +109,12 @@ function streakRow() {
   ];
   return h('div', { class: 'grid3 mb' }, items.map(([e, v, l]) => h('div', { class: 'card tight center', style: { marginBottom: 0 } },
     h('div', { class: 'muted', style: { height: '20px' } }, icon(e)), h('div', { class: 'mid' }, fmt(v)), h('div', { class: 'xs muted' }, l))));
+}
+
+/** Zugang zum Gewohnheiten-Kalender */
+function habitRow() {
+  const s = habitIndex().streak();
+  return h('div', { class: 'list' }, li({ icon: 'cal', color: '#30B0AA', title: 'Gewohnheiten-Kalender', sub: `${fmt(s.cur)} ${s.cur === 1 ? 'Tag' : 'Tage'} in Folge · Rekord ${fmt(s.best)}`, onclick: openHabits }));
 }
 
 function weightCard() {

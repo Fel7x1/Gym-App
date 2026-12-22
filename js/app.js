@@ -17,8 +17,9 @@ import { moreView, profileView, implementView, knowledgeView, backupView, analys
 import { sleepPage, caffeinePage, supplementsPage } from './views/lifestyle.js';
 import { shoppingView } from './views/shopping.js';
 import { bloodView, measuresView } from './views/health.js';
+import { habitsView } from './views/habits.js';
 
-window.APP_VERSION = '2.0.0';
+window.APP_VERSION = '2.1.0';
 
 route('heute', () => ({ ...todayHeader(), node: todayView() }));
 route('ernaehrung', nutritionView);
@@ -27,6 +28,7 @@ route('training/plaene', plansView);
 route('training/plan/*', planEditView);
 route('training/uebungen', exercisesView);
 route('fortschritt', progressView);
+route('gewohnheiten', habitsView);
 route('mehr', moreView);
 route('mehr/profil', profileView);
 route('mehr/schlaf', sleepPage);

@@ -7,6 +7,8 @@ import { profile, saveProfile, targets, saveTargets, meals, saveMeals, mealTarge
 import { dayTotals, totals, mealEntries, MICROS, microNeed, weekStats, FREQ } from '../core/nutrition.js';
 import { workouts, exById, isWork, weeklyVolume, deloadActive, deloadSignals, exHistory, setText } from '../core/training.js';
 import { stepsOf, socialMin } from '../core/activity.js';
+import { habitIndex } from '../core/habits.js';
+import { offAt } from '../core/offtime.js';
 import { MUSCLES } from '../data/exercises.js';
 import { weightTrend, periodStats, tips, weekRange, weightWeekCompare } from '../core/insights.js';
 import { caffeineSummary, supplements, suppDoseText } from './lifestyle.js';
@@ -391,6 +393,13 @@ export function buildAnalysis(range = weekRange(-1)) {
   L.push('Volumen diese Woche (Sätze, indirekt ½): ' + Object.entries(vol).map(([m, v]) => `${MUSCLES[m]} ${fmtMax(v, 1)}`).join(', '));
   const sig = deloadSignals();
   if (sig.length) L.push('Ermüdungssignale: ' + sig.join('; '));
+  L.push('');
+  const off = dates.map((d) => [d, offAt(d)]).filter(([, k]) => k);
+  const hab = habitIndex();
+  const str = hab.streak();
+  L.push(`## Gewohnheiten (${hab.habits.map((x) => x.name).join(', ')})`);
+  L.push(`Serie ${str.cur} Tage (mind. ${hab.need} von ${hab.total}), Rekord ${str.best}; im Zeitraum: ` + hab.month(dates).per.map((x) => `${x.short} ${x.ok}/${x.n}`).join(', '));
+  if (off.length) L.push('Krank/Pause (zählt nicht mit): ' + off.map(([d, k]) => `${d.slice(5)} ${k}`).join(', '));
   L.push('');
   L.push('## Schlaf & Alltag');
   L.push(`Ø Schlaf ${f1(s.sleep)} h (Qualität ${f1(s.sleepQ)}/5), Ø Schritte ${f1(s.steps, 0)} (inkl. geschätzter Laufband-Schritte), Ø Wasser inkl. Getränke ${f1(s.water ? s.water / 1000 : null)} l, Cardio ${s.cardio}×${s.treadmill ? ` (davon Laufband ${s.treadmill}×)` : ''}, Morgenlicht ${s.light} Tage, Koffein nach Cutoff an ${s.lateCaf} Tagen`);

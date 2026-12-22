@@ -118,6 +118,9 @@ const P = {
   wind: '<path d="M3 9h11a3 3 0 1 0-3-3M3 15h15a3 3 0 1 1-3 3M3 12h7"/>',
   stretch: '<circle cx="12" cy="4.5" r="1.8"/><path d="M4 9l8 1.5L20 9M12 10.5V15l-4 6M12 15l4 6"/>',
   fire: '<path d="M12 21c4 0 7-2.7 7-6.5 0-3.8-3-6.5-4.5-8.5-.5 2.5-2 3.5-3 4C11 7.5 10 5 8.5 3 7 6 5 8.5 5 12.5 5 17.5 8 21 12 21z"/>',
+  // 2.1.0
+  thermo: '<path d="M14.5 14.2V5.5a2.5 2.5 0 0 0-5 0v8.7a4.5 4.5 0 1 0 5 0z"/><path d="M12 10v7.5"/>',
+  pauseLine: '<path d="M8.5 5.5v13M15.5 5.5v13"/>',
 };
 const FILLED = new Set(['play', 'pause', 'skip']);
 export const hasIcon = (name) => !!P[name];
@@ -222,6 +225,27 @@ export function sheet(title, render, { onClose, actions } = {}) {
 }
 export function closeAllSheets() { [...sheetStack].forEach((s) => s.close()); }
 export function topSheet() { return sheetStack[sheetStack.length - 1]; }
+
+/** Kleines Menü unter einem Knopf (wie „…“ in iOS). items: [{icon, label, onclick} | null für eine Trennlinie] */
+export function popMenu(anchor, items) {
+  const r = anchor.getBoundingClientRect();
+  const close = () => {
+    window.removeEventListener('hashchange', close); document.removeEventListener('keydown', onKey);
+    root.classList.add('closing'); setTimeout(() => root.remove(), 160);
+  };
+  const onKey = (e) => { if (e.key === 'Escape') { close(); anchor.focus(); } };
+  const menu = h('div', { class: 'pop', role: 'menu', style: { top: r.bottom + 8 + 'px', right: Math.max(12, document.documentElement.clientWidth - r.right) + 'px' } },
+    items.map((it) => (it ? h('button', { role: 'menuitem', onclick: () => { haptic(); close(); it.onclick(); } }, icon(it.icon), h('span', null, it.label)) : h('div', { class: 'pop-sep', role: 'separator' }))));
+  const root = h('div', { class: 'pop-back', onclick: (e) => { if (e.target === root) close(); } }, menu);
+  document.body.append(root);
+  window.addEventListener('hashchange', close); document.addEventListener('keydown', onKey);
+  return close;
+}
+
+/** Schalter wie in den iOS-Einstellungen */
+export function iosSwitch(label, on, onToggle) {
+  return h('button', { class: 'sw' + (on ? ' on' : ''), role: 'switch', 'aria-checked': on ? 'true' : 'false', 'aria-label': label, onclick: () => { haptic(); onToggle(!on); } }, h('i'));
+}
 
 export function confirmSheet(text, { ok = 'Ja', danger = false } = {}) {
   return new Promise((resolve) => {

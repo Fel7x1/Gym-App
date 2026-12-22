@@ -8,7 +8,7 @@ import { dayTotals, mealEntries, totals, dayChecks, drinkEntries, DRINK_MEAL } f
 import { nextPlanDay, activeWorkout, deloadActive, planMinutes, isWork } from '../core/training.js';
 import { weightWeekCompare, weightWeeks } from '../core/insights.js';
 import { stepsOf } from '../core/activity.js';
-import { donut, badge } from './common.js';
+import { donut, badge, cardHead } from './common.js';
 import { openMealDetail } from './food.js';
 import { openSleep, openSteps, openWater, suppCard, caffeineSummary, openCaffeine, openDayCheck, waterTotal } from './lifestyle.js';
 import { greeting, verseCard, prefs as morningPrefs } from './morning.js';
@@ -18,6 +18,8 @@ import { eveningCard } from './evening.js';
 import { mindSuggestCard } from './mind.js';
 import { openQuick } from './quick.js';
 import { openSearch } from './search.js';
+import { habitCard } from './habits.js';
+import { offStatus } from './offtime.js';
 import { INFO } from '../data/info.js';
 import { go, errorBox, step } from '../router.js';
 
@@ -32,6 +34,7 @@ export function todayView() {
     safeCard('Training', () => trainingCard()),
     safeCard('Fortschritt', () => progressCard()),
     safeCard('Kacheln', () => tilesRow(date)),
+    safeCard('Gewohnheiten', () => habitCard()),
     safeCard('Deload', () => deloadCard()),
     safeCard('Abend-Check', () => eveningCard()),
     safeCard('Achtsamkeit', () => mindSuggestCard()),
@@ -74,12 +77,6 @@ function bottomBar() {
     h('button', { class: 'fab', 'aria-label': 'Schnell eintragen', onclick: () => { haptic(); openQuick(); } }, icon('plus')));
 }
 
-/** Kopfzeile einer Karte wie in Health: farbiges Icon + Bereich, rechts Info + Pfeil */
-export function cardHead(ic, label, color, meta, chev = true) {
-  return h('div', { class: 'hc-h', style: { color } }, icon(ic), h('span', { class: 'tt' }, label),
-    meta ? h('span', { class: 'meta' }, meta) : null,
-    chev ? h('span', { class: 'chev' }, icon('chev')) : null);
-}
 /** Ganze Karte antippbar (als div, damit Knöpfe darin erlaubt sind) */
 function tapCard(cls, onclick, ...kids) {
   return h('section', { class: 'hc tap ' + cls, role: 'button', tabindex: '0', onclick: () => { haptic(); onclick(); }, onkeydown: (e) => { if (e.key === 'Enter') onclick(); } }, ...kids);
@@ -148,6 +145,8 @@ function trainingCard() {
         h('span', { class: 'ico-badge', style: { color: '#000', background: 'var(--accent)', borderRadius: '50%' } }, icon('check')),
         h('div', { class: 'grow' }, h('div', { class: 'hc-name' }, w.name), h('div', { class: 'small muted' }, `${sets} Sätze${w.end ? ' · ' + Math.round((w.end - w.start) / 60000) + ' Min.' : ''} · jetzt Eiweiß und Schlaf`))));
   }
+  const paused = offStatus(today); // krank oder Pause eingetragen: nichts drängt, „Wieder fit“ beendet es
+  if (paused) return tapCard('', () => go('training'), cardHead('dumbbell', 'Training', 'var(--accent)', 'Pausiert'), paused);
   const next = nextPlanDay();
   const mins = planMinutes(next);
   return tapCard('', () => go('training'),
