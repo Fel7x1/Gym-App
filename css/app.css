@@ -897,3 +897,113 @@ button.hb-row:active { background: var(--card3); }
 .fold.open .fold-b > div { padding-top: 6px; }
 .fold-more { display: block; font-size: 15px; padding: 10px 0 2px; }
 .fold + :not(.fold) { margin-top: 12px; }
+
+/* ---------- 2.2.0: Mein Tag ---------- */
+/* Ring in der unteren Leiste */
+.md-ring {
+  position: relative; width: 50px; height: 50px; border-radius: 50%; flex: none; display: flex; align-items: center; justify-content: center;
+  background: rgba(38, 38, 40, .92); box-shadow: 0 8px 24px rgba(0, 0, 0, .45); transition: transform .12s ease;
+}
+.md-ring:active { transform: scale(.92); }
+.md-ring > svg:first-child { position: absolute; inset: 0; }
+.md-ring > svg:not(:first-child) { width: 20px; height: 20px; stroke-width: 2.2; }
+.md-ring .r { font-size: 14px; font-weight: 700; }
+.md-ring .r.long { font-size: 12px; letter-spacing: -.4px; }
+.md-due { position: absolute; right: -1px; top: -1px; width: 15px; height: 15px; border-radius: 50%; border: 2.5px solid #000; background: var(--orange); }
+
+/* Seite */
+.md-sum { font-size: 17px; line-height: 30px; font-weight: 600; color: var(--muted); flex: none; }
+.md-sum.full, .md-head .n.full { color: var(--accent); }
+.md-bar { display: flex; gap: 14px; padding: 0 4px; margin: -2px 0 14px; }
+.md-bar > div { flex: 1 1 0; min-width: 44px; font-size: 13px; line-height: 17px; color: var(--muted); }
+.md-bar > .cur { color: var(--text); }
+.md-bar > div > div { display: flex; gap: 3px; margin-bottom: 7px; }
+.md-bar > .loose > div { gap: 9px; }
+.md-bar i { flex: 1 1 0; min-width: 2px; height: 8px; border-radius: 4px; background: var(--card3); transition: background .25s; }
+.md-bar .cur i { background: #636366; }
+.md-bar i.opt { flex: 0 0 6px; }
+.md-bar i.ok { background: var(--accent); }
+.md-off { display: flex; align-items: center; gap: 12px; padding: 0 4px; margin: -4px 0 16px; font-size: 15px; color: var(--muted); }
+.md-off svg { width: 24px; height: 24px; flex: none; color: #D1D1D6; }
+.md-off b { display: block; font-size: 17px; font-weight: 600; color: var(--text); }
+
+.md-sec { background: var(--card); border-radius: var(--radius); margin-bottom: 12px; }
+.md-head { display: flex; align-items: center; gap: 9px; width: 100%; height: 56px; padding: 0 16px; text-align: left; }
+.md-head > svg { width: 21px; height: 21px; stroke-width: 2.2; color: var(--blue); flex: none; }
+.md-head b { font-size: 20px; font-weight: 700; letter-spacing: -.3px; }
+.md-head .grow { font-size: 14px; color: var(--muted); padding-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.md-head .n { font-size: 15px; font-weight: 600; color: #C7C7CC; flex: none; }
+.md-sec.open .fold-i { transform: rotate(180deg); }
+.md-body { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .28s cubic-bezier(.2, .9, .25, 1); }
+.md-body > div { overflow: hidden; min-height: 0; }
+.md-sec.open .md-body { grid-template-rows: 1fr; }
+.md-none { font-size: 15px; color: var(--muted); padding: 0 16px 16px; }
+
+/* Ablauf mit Uhrzeiten */
+.md-seq { padding: 0 4px 8px; }
+.md-row { display: flex; align-items: center; min-height: 54px; padding: 0 14px 0 12px; border-radius: 14px; cursor: pointer; }
+.md-time { width: 44px; flex: none; font-size: 14px; font-weight: 600; color: var(--muted); }
+.md-c { position: relative; width: 46px; align-self: stretch; flex: none; display: flex; align-items: center; justify-content: center; color: #8E8E93; }
+.md-c::before, .md-c::after { content: ''; position: absolute; left: 22px; width: 2px; height: calc(50% - 16px); background: var(--card3); }
+.md-c::before { top: 0; }
+.md-c::after { bottom: 0; }
+.md-row:first-child .md-c::before, .md-row:last-child .md-c::after { display: none; }
+.md-c i { width: 26px; height: 26px; border-radius: 50%; border: 2px solid #8E8E93; display: flex; align-items: center; justify-content: center; transition: transform .12s ease; }
+.md-c:active i { transform: scale(.88); }
+.md-c i svg { width: 15px; height: 15px; stroke-width: 3.2; color: #000; opacity: 0; }
+.md-row.opt .md-c i { border-style: dashed; }
+.md-row.ok .md-c i { background: var(--accent); border: 2px solid var(--accent); }
+.md-row.ok .md-c i svg { opacity: 1; }
+.md-t { flex: 1; min-width: 0; padding: 7px 0; text-align: left; font-size: 17px; line-height: 22px; }
+.md-t > *, .md-cell .grow > * { display: block; }
+.md-t small { font-size: 13px; line-height: 17px; font-weight: 400; color: var(--muted); }
+.md-row.ok .md-t > span { color: var(--muted); }
+.md-row.next { background: rgba(10, 132, 255, .18); }
+.md-row.next .md-time { color: var(--text); }
+.md-row.next .md-t { font-weight: 700; }
+.md-row.next .md-c i { border-color: #fff; }
+.md-row.next .md-t small { color: #C7C7CC; }
+.md-opt { flex: none; margin-left: 8px; padding: 1px 8px; border-radius: 9px; font-size: 13px; line-height: 18px; font-weight: 600; background: var(--card3); color: #C7C7CC; }
+.md-row.sleep { min-height: 48px; cursor: default; }
+.md-row.sleep .md-c svg { width: 19px; height: 19px; stroke-width: 2.2; }
+.md-row.sleep .md-t { color: #C7C7CC; }
+.fresh .md-c i, .fresh .md-dot { animation: md-pop .32s cubic-bezier(.2, .9, .3, 1.4); }
+@keyframes md-pop { from { transform: scale(.6); } }
+
+/* Tag: Kacheln ohne Reihenfolge */
+.md-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 0 12px 14px; }
+.md-cell { display: flex; align-items: center; gap: 10px; min-height: 60px; padding: 8px 12px; border-radius: 16px; background: var(--card2); text-align: left; font-size: 16px; line-height: 21px; transition: transform .12s ease; }
+.md-cell:active { transform: scale(.97); }
+.md-cell small { font-size: 13px; line-height: 17px; color: #AEAEB2; }
+.md-dot { position: relative; width: 36px; height: 36px; border-radius: 50%; flex: none; display: flex; align-items: center; justify-content: center; }
+.md-dot svg:first-child { position: absolute; inset: 0; }
+.md-dot svg:last-child { position: static; width: 17px; height: 17px; stroke-width: 2.2; }
+.md-cell.ok .md-dot { background: var(--accent); color: #000; }
+.md-cell.ok .md-dot svg { stroke-width: 3; }
+
+/* Bearbeiten */
+.md-edit .li { padding-left: 12px; }
+.md-del { width: 40px; height: 44px; margin: -6px -4px -6px -8px; display: flex; align-items: center; justify-content: center; flex: none; }
+.md-del svg { width: 22px; height: 22px; padding: 4px; border-radius: 50%; background: var(--red); color: #fff; stroke-width: 3.6; }
+.md-edit .li .grow { text-align: left; }
+.md-add { color: var(--accent); }
+.md-edit .li.md-add { padding-left: 13px; gap: 13px; }
+
+/* Blatt „Neuer Punkt“ */
+.md-form .field { margin-bottom: 8px; }
+.md-form .field > span { text-transform: none; letter-spacing: 0; }
+.md-form > input { min-height: 44px; font-size: 16px; }
+.md-form .seg button { min-height: 34px; }
+.md-form .seg.big { border-radius: 12px; padding: 3px; margin-top: 12px; }
+.md-form .seg.big button { min-height: 40px; border-radius: 10px; font-size: 16px; }
+.md-form > .chips { margin: 12px -16px 0; padding: 0 16px 2px; }
+.md-form .off-row > .seg { width: 140px; }
+.md-clock { position: relative; width: 66px; text-align: center; font-size: 19px; }
+.md-clock input[type=time] { position: absolute; inset: -8px 0; width: 100%; min-height: 0; padding: 0; opacity: 0; }
+.md-days { flex-direction: column; align-items: stretch; gap: 6px; }
+.md-days > div:last-child { display: flex; justify-content: space-between; gap: 4px; margin: 0 -4px; }
+.md-days button { flex: 0 1 40px; min-width: 0; height: auto; aspect-ratio: 1; border-radius: 50%; background: var(--fill); font-size: 14px; font-weight: 600; color: var(--muted); }
+.md-days button.on { background: #636366; color: var(--text); }
+.md-link { width: 100%; text-align: left; }
+.md-link > .ellipsis { max-width: 46%; color: #AEAEB2; }
+.md-save { min-height: 52px; }

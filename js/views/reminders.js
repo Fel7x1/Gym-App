@@ -12,13 +12,14 @@ import { leftoverAlerts } from './shopping.js';
 import { eveningTarget, eveningMissing, openEvening } from './evening.js';
 import { reviewDue, openReview } from './review.js';
 import { eveningPrefs } from '../core/activity.js';
+import { eveningDone } from '../core/myday.js';
 import { render, go } from '../router.js';
 
 const refresh = () => render();
 export const remPrefs = () => ({
   morning: true, creatine: true, creatineFrom: '12:00', creatineIds: null,
   drink: true, backup: true, backupDays: 7, light: true, evening: true, photo: true,
-  appts: true, leftovers: true, night: true, review: true,
+  appts: true, leftovers: true, night: true, review: true, ring: true,
   ...setting('reminders', {}),
 });
 const saveRem = (p) => setSetting('reminders', p);
@@ -89,7 +90,7 @@ export function reminderList(date = todayStr(), now = new Date()) {
   }
   // Abendroutine
   const ev = timeToMin(l.eveningReminder);
-  if (p.evening && ev != null && nowMin >= ev && !d.evening) add({ icon: 'moon', label: 'Abendroutine', onclick: () => go('mehr/schlaf') });
+  if (p.evening && ev != null && nowMin >= ev && !eveningDone(date)) add({ icon: 'moon', label: 'Abendroutine', onclick: () => go('mein-tag') });
   // Morgenlicht
   if (p.light && now.getHours() >= 6 && now.getHours() < 12 && !d.light) add({ icon: 'sun', label: 'Morgenlicht', onclick: () => { updDay(date, { light: true }); haptic('success'); toast('Morgenlicht abgehakt'); refresh(); } });
   // Reste (Warnung)
@@ -134,6 +135,7 @@ export function remindersView() {
         toggleRow('Wiegen & Schlaf (Morgen-Check)', p.morning, (on) => set({ morning: on }), 'Bis 20 Uhr, solange Gewicht oder Schlaf fehlen'),
         toggleRow('Trinken', p.drink, (on) => set({ drink: on }), 'Wenn du mehr als 0,4 l hinter deinem Tagesplan liegst'),
         toggleRow('Morgenlicht', p.light, (on) => set({ light: on }), '6–12 Uhr · Antippen hakt es ab'),
+        toggleRow('Oranger Punkt am Ring', p.ring, (on) => set({ ring: on }), 'Sobald in „Mein Tag“ etwas dran ist'),
         toggleRow('Abendroutine', p.evening, (on) => set({ evening: on }), `Ab ${lifestyle().eveningReminder} Uhr (änderbar unter Schlaf & Alltag)`)),
       h('div', { class: 'section-t' }, 'Kreatin & Supplements'),
       h('div', { class: 'card' },

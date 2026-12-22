@@ -46,6 +46,10 @@ export function relDay(s) {
   if (s === addDays(t, 1)) return 'Morgen';
   return fmtDate(s);
 }
+/** Tag, zu dem „jetzt“ gehört: Bis 4 Uhr nachts zählt noch gestern (z. B. Kreatin oder Haken nach Mitternacht) */
+export function nightDate(now = new Date()) {
+  return now.getHours() < 4 ? addDays(todayStr(now), -1) : todayStr(now);
+}
 export function nowTime() {
   const d = new Date();
   return `${pad(d.getHours())}:${pad(d.getMinutes())}`;

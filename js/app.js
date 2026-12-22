@@ -18,8 +18,9 @@ import { sleepPage, caffeinePage, supplementsPage } from './views/lifestyle.js';
 import { shoppingView } from './views/shopping.js';
 import { bloodView, measuresView } from './views/health.js';
 import { habitsView } from './views/habits.js';
+import { myDayView } from './views/myday.js';
 
-window.APP_VERSION = '2.1.0';
+window.APP_VERSION = '2.2.0';
 
 route('heute', () => ({ ...todayHeader(), node: todayView() }));
 route('ernaehrung', nutritionView);
@@ -29,6 +30,7 @@ route('training/plan/*', planEditView);
 route('training/uebungen', exercisesView);
 route('fortschritt', progressView);
 route('gewohnheiten', habitsView);
+route('mein-tag', myDayView);
 route('mehr', moreView);
 route('mehr/profil', profileView);
 route('mehr/schlaf', sleepPage);
@@ -88,7 +90,7 @@ async function main() {
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) return;
     if (new Date().toDateString() !== lastDay) { lastDay = new Date().toDateString(); render(); }
-    else if (location.hash.slice(1) === '' || location.hash === '#heute') render(); // Begrüßung/Uhrzeit aktualisieren
+    else if (['', '#heute', '#mein-tag'].includes(location.hash)) render(); // Begrüßung/Uhrzeit aktualisieren
     boot.step('popup'); safe(() => { if (!maybeShowMorning()) maybeShowEvening(); }); boot.step('idle');
   });
 }

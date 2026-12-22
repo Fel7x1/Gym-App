@@ -9,6 +9,7 @@ import { workouts, exById, isWork, weeklyVolume, deloadActive, deloadSignals, ex
 import { stepsOf, socialMin } from '../core/activity.js';
 import { habitIndex } from '../core/habits.js';
 import { offAt } from '../core/offtime.js';
+import { planStats } from '../core/myday.js';
 import { MUSCLES } from '../data/exercises.js';
 import { weightTrend, periodStats, tips, weekRange, weightWeekCompare } from '../core/insights.js';
 import { caffeineSummary, supplements, suppDoseText } from './lifestyle.js';
@@ -401,6 +402,12 @@ export function buildAnalysis(range = weekRange(-1)) {
   L.push(`Serie ${str.cur} Tage (mind. ${hab.need} von ${hab.total}), Rekord ${str.best}; im Zeitraum: ` + hab.month(dates).per.map((x) => `${x.short} ${x.ok}/${x.n}`).join(', '));
   if (off.length) L.push('Krank/Pause (zählt nicht mit): ' + off.map(([d, k]) => `${d.slice(5)} ${k}`).join(', '));
   L.push('');
+  const list = planStats(dates);
+  if (list.days) {
+    L.push(`## Mein Tag (tägliche Checkliste, an ${list.days} von ${n} Tagen benutzt)`);
+    L.push(list.rows.map((x) => `${x.name}${x.opt ? ' (optional)' : ''} ${x.ok}/${x.n}`).join(', '));
+    L.push('');
+  }
   L.push('## Schlaf & Alltag');
   L.push(`Ø Schlaf ${f1(s.sleep)} h (Qualität ${f1(s.sleepQ)}/5), Ø Schritte ${f1(s.steps, 0)} (inkl. geschätzter Laufband-Schritte), Ø Wasser inkl. Getränke ${f1(s.water ? s.water / 1000 : null)} l, Cardio ${s.cardio}×${s.treadmill ? ` (davon Laufband ${s.treadmill}×)` : ''}, Morgenlicht ${s.light} Tage, Koffein nach Cutoff an ${s.lateCaf} Tagen`);
   if (s.socialDays) L.push(`Social Media (Instagram, TikTok, YouTube): Ø ${f1(s.social, 0)} Min./Tag an ${s.socialDays} eingetragenen Tagen`);

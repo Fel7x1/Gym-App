@@ -1,6 +1,6 @@
 // Service Worker: macht die App offline nutzbar.
 // Bei jeder Änderung VERSION erhöhen, damit iPhone/iPad die neue Version laden.
-const VERSION = 'gym-v2.1.0';
+const VERSION = 'gym-v2.2.0';
 const ASSETS = [
   './',
   'css/app.css',
@@ -16,6 +16,7 @@ const ASSETS = [
   'js/core/caffeine.js',
   'js/core/habits.js',
   'js/core/insights.js',
+  'js/core/myday.js',
   'js/core/nutrition.js',
   'js/core/offtime.js',
   'js/core/settings.js',
@@ -40,6 +41,7 @@ const ASSETS = [
   'js/views/lifestyle.js',
   'js/views/mind.js',
   'js/views/morning.js',
+  'js/views/myday.js',
   'js/views/more.js',
   'js/views/nutrition.js',
   'js/views/offtime.js',
