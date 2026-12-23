@@ -2,11 +2,12 @@
 import { h, icon, sheet, toast, haptic, formSheet, field, checkRow, seg, confirmSheet, empty, li, toggleRow, wheelPicker } from '../ui.js';
 import { day, updDay, setting, setSetting, all, get, put } from '../db.js';
 import { logCaffeine, drinkMl } from '../core/nutrition.js';
-import { fmt, fmtMax, num, todayStr, addDays, nowTime, timeToMin, minToTime, uid, avg, lastNDates, weekDates, relDay } from '../util.js';
+import { fmt, fmtMax, num, todayStr, nightDate, addDays, nowTime, timeToMin, minToTime, uid, avg, lastNDates, weekDates, relDay } from '../util.js';
 import { lifestyle, saveLifestyle, targets, stepsGoal, profile, latestWeight } from '../core/settings.js';
 import { estimateSteps, cardioSteps, stepsOf, CARDIO_TYPES } from '../core/activity.js';
+import { eveningDone } from '../core/myday.js';
 import { lineChart, barChart } from '../charts.js';
-import { render } from '../router.js';
+import { render, go } from '../router.js';
 import { kv, progressRow } from './common.js';
 
 const refresh = () => render();
@@ -287,10 +288,7 @@ export function editSupplement(existing, after) {
 /** Bis 04:00 Uhr zählen Häkchen noch für gestern (z. B. Kreatin vor dem Schlafen nach Mitternacht) */
 let suppPick = null; // null = automatisch, sonst Datum
 let suppPickSet = 0;
-export function suppAutoDate() {
-  const now = new Date();
-  return now.getHours() < 4 ? addDays(todayStr(), -1) : todayStr();
-}
+export function suppAutoDate() { return nightDate(); }
 export function suppCard(date = null) {
   const auto = suppAutoDate();
   if (suppPick && Date.now() - suppPickSet > 30 * 60000) suppPick = null; // Auswahl nach 30 Min. zurücksetzen
@@ -356,8 +354,6 @@ export function caffeinePage() {
   };
 }
 
-export const EVENING = ['Bildschirme aus / Nachtmodus', 'Licht dimmen', 'Schlafzimmer kühl (ca. 18 °C)', 'Morgen vorbereiten (Tasche, Essen)', 'Kurz runterkommen (lesen, dehnen)'];
-
 export function sleepPage() {
   const l = lifestyle();
   const days = lastNDates(28);
@@ -388,7 +384,7 @@ export function sleepPage() {
         lineChart([{ points: sleeps, color: '#BF5AF2', dots: true, fill: true }], { unit: 'h', band: [l.sleepGoal - 0.5, l.sleepGoal + 1], dec: 1 })),
       h('div', { class: 'card' }, h('h3', { class: 'h3 mb' }, 'Heute'),
         checkRow('Morgenlicht (10–30 Min. draußen)', !!day(t).light, (on) => { updDay(t, { light: on }); refresh(); }, `${lightDays}/${last7.length} Tage diese Woche`),
-        checkRow('Abendroutine erledigt', !!day(t).evening, (on) => { updDay(t, { evening: on }); refresh(); }, EVENING.join(' · ')),
+        checkRow('Abendroutine erledigt', eveningDone(t), (on) => { if (on || day(t).evening) { updDay(t, { evening: on }); refresh(); } else go('mein-tag'); }, 'Hakt sich ab, wenn der Abend in „Mein Tag“ geschafft ist'),
         h('button', { class: 'btn sm mt-s', onclick: () => openDayCheck() }, 'Energie, Stimmung, Stress eintragen')),
       h('div', { class: 'section-t' }, 'Ziele & Zeiten'),
       h('div', { class: 'card' },

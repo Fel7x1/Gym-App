@@ -289,7 +289,7 @@ export function play(r) {
     const min = Math.round((Date.now() - st.started) / 60000);
     if (!aborted || min >= 1) {
       const date = todayStr();
-      updDay(date, { mind: [...(day(date).mind || []), { id: uid(), rid: r.id, name: r.name, kind: r.kind, min: Math.max(1, min), at: Date.now() }] });
+      updDay(date, { mind: [...(day(date).mind || []), { id: uid(), rid: r.id, name: r.name, kind: r.kind, min: Math.max(1, min), full: !aborted, at: Date.now() }] });
     }
     if (aborted) return;
     if (!quiet) { beep(3); if (p.voice && !segs.at(-1).speak.includes('Gut gemacht')) say('Geschafft. Gut gemacht.', p.rate); confetti(); }

@@ -21,6 +21,7 @@ const PAGES = [
   ['Trainingstage', 'plan push pull beine', 'list', '#30D158', () => go('training/plaene')],
   ['Übungen', 'übungsbibliothek technik', 'book', '#30D158', () => go('training/uebungen')],
   ['Fortschritt', 'gewicht verlauf rekorde wochenrückblick', 'trend', '#BF5AF2', () => go('fortschritt')],
+  ['Mein Tag', 'checkliste tagesroutine morgenroutine abendroutine abhaken bett machen', 'checkCircle', '#0A84FF', () => go('mein-tag')],
   ['Gewohnheiten', 'kalender serie streak kreatin schritte schlaf eiweiß ruhetag', 'cal', '#30B0AA', () => openHabits()],
   ['Krank oder Pause', 'krankheit urlaub fieber erkältung pausentag', 'thermo', '#8E8E93', () => openOff()],
   ['Gewicht eintragen', 'waage wiegen kg', 'scale', '#BF5AF2', () => openWeight()],

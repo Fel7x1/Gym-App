@@ -19,6 +19,7 @@ import { mindSuggestCard } from './mind.js';
 import { openQuick } from './quick.js';
 import { openSearch } from './search.js';
 import { habitCard } from './habits.js';
+import { dayRing } from './myday.js';
 import { offStatus } from './offtime.js';
 import { INFO } from '../data/info.js';
 import { go, errorBox, step } from '../router.js';
@@ -72,8 +73,11 @@ export function todayHeader() {
   };
 }
 function bottomBar() {
+  let ring = null; // einzeln abgesichert, damit Suche und Plus auf jeden Fall da sind
+  if (!window.__boot?.skip?.includes('head:ring')) { step('head:ring'); try { ring = dayRing(); } catch (e) { console.error(e); } }
   return h('div', { class: 'bottombar' },
-    h('button', { class: 'search-pill', 'aria-label': 'Suchen', onclick: () => { haptic(); openSearch(); } }, icon('search'), h('span', { class: 'ellipsis' }, 'Lebensmittel, Übung …')),
+    h('button', { class: 'search-pill', 'aria-label': 'Suchen', onclick: () => { haptic(); openSearch(); } }, icon('search'), h('span', { class: 'ellipsis' }, 'Suchen …')),
+    ring,
     h('button', { class: 'fab', 'aria-label': 'Schnell eintragen', onclick: () => { haptic(); openQuick(); } }, icon('plus')));
 }
 
