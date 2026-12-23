@@ -4,7 +4,7 @@ import { parseDate, fmtDate, fmtMax } from './util.js';
 
 /**
  * series: [{points:[{x:'YYYY-MM-DD', y}], color, label, dots, width, dashed}]
- * opts: {height, unit, dec, band:[lo,hi], target}
+ * opts: {height, unit, dec, band:[lo,hi], target, format: Wert → Text (statt Zahl mit unit), flip: kleiner ist oben}
  */
 export function lineChart(series, opts = {}) {
   const W = 340, H = opts.height || 170, pl = 34, pr = 10, pt = 12, pb = 22;
@@ -21,14 +21,15 @@ export function lineChart(series, opts = {}) {
   const padY = (y1 - y0) * 0.12 || Math.abs(y1) * 0.05 || 1;
   y0 = opts.zero ? 0 : y0 - padY; y1 += padY;
   const X = (t) => pl + ((t - x0) / (x1 - x0 || 1)) * (W - pl - pr);
-  const Y = (v) => pt + (1 - (v - y0) / (y1 - y0)) * (H - pt - pb);
+  const Y = (v) => pt + (opts.flip ? (v - y0) / (y1 - y0) : 1 - (v - y0) / (y1 - y0)) * (H - pt - pb);
+  const text = (v) => (opts.format ? opts.format(v) : fmtMax(v, opts.dec ?? 1) + (opts.unit ? ' ' + opts.unit : ''));
   const svg = svgEl('svg', { viewBox: `0 0 ${W} ${H}`, class: 'chart' });
   // Gitter
   for (let i = 0; i <= 3; i++) {
     const v = y0 + (y1 - y0) * (i / 3);
     svg.append(svgEl('line', { x1: pl, x2: W - pr, y1: Y(v), y2: Y(v), stroke: 'rgba(255,255,255,.06)' }));
     const t = svgEl('text', { x: pl - 6, y: Y(v) + 3, 'text-anchor': 'end' });
-    t.textContent = fmtMax(v, Math.abs(y1 - y0) < 10 ? 1 : 0);
+    t.textContent = opts.format ? opts.format(v) : fmtMax(v, Math.abs(y1 - y0) < 10 ? 1 : 0);
     svg.append(t);
   }
   [x0, x1].forEach((t, i) => {
@@ -61,7 +62,7 @@ export function lineChart(series, opts = {}) {
     cursor.setAttribute('x1', px); cursor.setAttribute('x2', px); cursor.setAttribute('visibility', 'visible');
     marker.setAttribute('cx', px); marker.setAttribute('cy', Y(best.y)); marker.setAttribute('visibility', 'visible');
     const extra = series.slice(1).map((s) => { const q = s.points.find((p) => p.x === best.x); return q ? ` · ${s.label || ''} ${fmtMax(q.y, opts.dec ?? 1)}` : ''; }).join('');
-    tip.replaceChildren(fmtDate(best.x) + ': ', h('b', null, fmtMax(best.y, opts.dec ?? 1) + (opts.unit ? ' ' + opts.unit : '')), extra, best.note ? ' · ' + best.note : '');
+    tip.replaceChildren(fmtDate(best.x) + ': ', h('b', null, text(best.y)), extra, best.note ? ' · ' + best.note : '');
   }
   svg.addEventListener('pointerdown', pick);
   svg.addEventListener('pointermove', (e) => { if (e.buttons || e.pointerType === 'touch') pick(e); });

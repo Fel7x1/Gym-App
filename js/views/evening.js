@@ -171,7 +171,7 @@ function moodSection() {
         stat(cur == null ? '–' : fmtMax(cur, 1), 'Ø diese Woche'),
         stat(prev == null ? '–' : fmtMax(prev, 1), 'Ø Vorwoche')),
       simpleBars(days.map((d) => ({ d, v: day(d).evMood ?? null })), '#FFD60A', (v) => `${v}/5 · ${MOOD_WORDS[v]}`, 5, 5),
-      h('div', { class: 'xs muted mt-s' }, '1 = schlecht, 5 = sehr gut. Getrennt vom Befinden im Tages-Check.')));
+      h('div', { class: 'xs muted mt-s' }, '1 = schlecht, 5 = sehr gut. Getrennt vom Befinden in „Schlaf & Alltag“.')));
 }
 /** Einfaches Balkendiagramm für eine Reihe (14 Tage) */
 function simpleBars(items, color, tipText, minMax = 10, fixedMax = null) {

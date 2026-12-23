@@ -12,13 +12,18 @@ import { openRoutine } from './mind.js';
 import { openWeight, openSleep, openSteps, openWater, openCaffeine, openDayCheck } from './lifestyle.js';
 import { openHabits } from './habits.js';
 import { openOff } from './offtime.js';
+import { openRun } from './runs.js';
+import { dayText } from './programs.js';
+import { programs, programName, progOf, isRun } from '../core/programs.js';
 import { go, render } from '../router.js';
 
 /** Bereiche der App mit Suchwörtern */
 const PAGES = [
   ['Ernährung', 'essen kalorien makros mahlzeit', 'food', '#FF9F0A', () => go('ernaehrung')],
   ['Training', 'workout trainieren', 'dumbbell', '#30D158', () => go('training')],
-  ['Trainingstage', 'plan push pull beine', 'list', '#30D158', () => go('training/plaene')],
+  ['Trainingspläne', 'plan trainingstage wochenplan woche stufe push pull beine pausieren datei import', 'list', '#30D158', () => go('training/plaene')],
+  ['Lauf eintragen', 'laufen joggen puls cardio', 'run', '#30D158', () => openRun()],
+  ['Laufen', 'joggen tempo puls verlauf kilometer', 'run', '#30D158', () => go('training/laufen')],
   ['Übungen', 'übungsbibliothek technik', 'book', '#30D158', () => go('training/uebungen')],
   ['Fortschritt', 'gewicht verlauf rekorde wochenrückblick', 'trend', '#BF5AF2', () => go('fortschritt')],
   ['Mein Tag', 'checkliste tagesroutine morgenroutine abendroutine abhaken bett machen', 'checkCircle', '#0A84FF', () => go('mein-tag')],
@@ -26,7 +31,7 @@ const PAGES = [
   ['Krank oder Pause', 'krankheit urlaub fieber erkältung pausentag', 'thermo', '#8E8E93', () => openOff()],
   ['Gewicht eintragen', 'waage wiegen kg', 'scale', '#BF5AF2', () => openWeight()],
   ['Schlaf eintragen', 'bett aufwachen', 'moon', '#5E5CE6', () => openSleep()],
-  ['Schritte eintragen', 'gehen laufen', 'steps', '#FF453A', () => openSteps()],
+  ['Schritte eintragen', 'gehen laufband', 'steps', '#FF453A', () => openSteps()],
   ['Wasser', 'trinken', 'drop', '#64D2FF', () => openWater()],
   ['Koffein', 'kaffee energy monster', 'coffee', '#AC8E68', () => openCaffeine()],
   ['Befinden', 'energie stimmung stress tages-check', 'smile', '#FFD60A', () => openDayCheck()],
@@ -90,7 +95,7 @@ export function openSearch() {
     const rank = (name) => (a, b) => norm(name(a)).indexOf(words[0]) - norm(name(b)).indexOf(words[0]) || name(a).length - name(b).length;
     const pages = PAGES.filter(([t, k]) => hit(t + ' ' + k)).slice(0, 4);
     const exs = allExercises().filter((e) => hit(e.name + ' ' + (e.primary || []).map((m) => MUSCLES[m] || '').join(' '))).sort(rank((e) => e.name)).slice(0, 5);
-    const plans = all('plans').filter((p) => hit(p.name)).slice(0, 3);
+    const own = programs(), plans = all('plans').filter((p) => own.some((x) => x.id === progOf(p)) && hit(p.name)).slice(0, 4);
     const routines = all('routines').filter((r) => hit(r.name + ' ' + (r.kind === 'meditation' ? 'meditation' : 'dehnen mobility'))).slice(0, 4);
     const foods = [...all('recipes').map(recipeAsFood), ...allFoods()].filter((f) => hit(f.name + ' ' + (f.brand || ''))).sort(rank((f) => f.name));
     const bls = foods.length < 6 ? blsFoods().filter((f) => words.every((w) => f._n.includes(w))).sort(rank((f) => f.name)).slice(0, 6 - foods.length) : [];
@@ -99,8 +104,8 @@ export function openSearch() {
       ...sec('Lebensmittel', [...foodList.map((f) => foodRow(f)),
         row('search', '#8E8E93', `Mehr zu „${st.q.trim()}“ suchen`, 'Datenbank, Open Food Facts, Barcode', go2(() => openFoodPicker({ date, meal: currentMealId(), q: st.q.trim() })))]),
       ...sec('Übungen', exs.map((e) => row('dumbbell', '#30D158', e.name, (e.primary || []).map((m) => MUSCLES[m]).filter(Boolean).join(', '), go2(() => exerciseDetail(e.id))))),
-      ...sec('Trainingstage', plans.map((p) => row('list', '#30D158', p.name, `${(p.items || []).length} Übungen · antippen zum Bearbeiten`, go2(() => go('training/plan/' + p.id)),
-        activeWorkout() ? null : h('button', { class: 'btn xs primary', onclick: (e) => { e.stopPropagation(); s.close(); startWorkout(p.id); } }, 'Start')))),
+      ...sec('Trainingstage', plans.map((p) => row('list', '#30D158', p.name, [own.length > 1 ? programName(progOf(p)) : null, dayText(p)].filter(Boolean).join(' · '), go2(() => go('training/plan/' + p.id)),
+        activeWorkout() ? null : h('button', { class: 'btn xs primary', onclick: (e) => { e.stopPropagation(); s.close(); startWorkout(p.id); } }, isRun(p) ? 'Eintragen' : 'Start')))),
       ...sec('Meditation & Dehnen', routines.map((r) => row('leaf', '#00A99F', r.name, r.min ? `${fmt(r.min)} Min.` : null, go2(() => openRoutine(r.id))))),
       ...sec('Bereiche', pages.map(([t, , ic, c, fn]) => row(ic, c, t, null, go2(fn)))),
     ];

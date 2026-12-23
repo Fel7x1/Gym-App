@@ -4,6 +4,7 @@ import { todayStr, addDays, lastNDates, avg, slope, daysBetween, parseDate, sum 
 import { targets, profile, GOALS, lifestyle, stepsGoal, fiberTarget } from './settings.js';
 import { dayTotals, weekStats } from './nutrition.js';
 import { workouts, exHistory, isWork, exById } from './training.js';
+import { isRun, progOf, activeProgramId } from './programs.js';
 import { caffeineSummary, waterTotal } from '../views/lifestyle.js';
 import { weekDates, isoWeek } from '../util.js';
 import { stepsOf, socialMin } from './activity.js';
@@ -91,17 +92,17 @@ export function periodStats(n = 7, end = todayStr()) {
     social: avg(days.map((d) => socialMin(d)).filter((v) => v != null)), socialDays: days.filter((d) => socialMin(d) != null).length,
     treadmill: days.filter((d) => d.cardio?.kmh).length,
     energy: avg(days.map((d) => d.mood?.energy).filter(Boolean)), mood: avg(days.map((d) => d.mood?.mood).filter(Boolean)), stress: avg(days.map((d) => d.mood?.stress).filter(Boolean)),
-    workouts: ws.length, sets, cardio: days.filter((d) => d.cardio).length, light: days.filter((d) => d.light).length,
+    workouts: ws.length, runs: ws.filter(isRun).length, runKm: sum(ws, (w) => w.run?.km), sets, cardio: dates.filter((d, i) => days[i].cardio || ws.some((w) => isRun(w) && w.date === d)).length, light: days.filter((d) => d.light).length,
     suppDays, lateCaf, weightAvg: avg(days.map((d) => d.weight).filter(Boolean)),
   };
 }
 
-/** Stagnation: Übungen ohne neues Bestes in den letzten 3 Einheiten */
+/** Stagnation: Übungen des aktiven Plans ohne neues Bestes in den letzten 3 Einheiten (leichte Wochen zählen nicht) */
 export function stagnating() {
-  const ids = [...new Set(workouts().slice(-30).flatMap((w) => w.ex.map((e) => e.ex)))];
+  const ids = [...new Set(workouts().filter((w) => progOf(w) === activeProgramId()).slice(-30).flatMap((w) => w.ex.map((e) => e.ex)))];
   const out = [];
   for (const id of ids) {
-    const h = exHistory(id);
+    const h = exHistory(id).filter((x) => !x.light);
     if (h.length < 5) continue;
     const before = Math.max(...h.slice(0, -3).map((x) => x.best));
     const recent = Math.max(...h.slice(-3).map((x) => x.best));

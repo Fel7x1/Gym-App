@@ -1,9 +1,10 @@
-// Tab „Training“: eigene Pläne, Training loggen, Pausentimer, Progression, PRs, Volumen, Deload.
-import { h, icon, sheet, toast, haptic, confetti, confirmSheet, formSheet, field, chips, empty, li, unlockAudio, bar, stepper, seg, toggleRow, popMenu } from '../ui.js';
-import { all, get, put, del, setting, setSetting } from '../db.js';
-import { fmt, fmtMax, num, todayStr, addDays, relDay, fmtDate, uid, round, norm, weekDates, daysBetween } from '../util.js';
+// Tab „Training“: Training loggen, Pausentimer, Progression, PRs, Volumen, Deload. Pläne stehen in programs.js und planedit.js, Läufe in runs.js.
+import { h, icon, sheet, toast, haptic, confetti, confirmSheet, formSheet, field, chips, empty, li, unlockAudio, stepper, seg, toggleRow, popMenu } from '../ui.js';
+import { get, put, del, setSetting } from '../db.js';
+import { fmt, fmtMax, num, todayStr, addDays, relDay, fmtDate, uid, round, norm, weekdayIdx, WD_LONG } from '../util.js';
 import { MUSCLES } from '../data/exercises.js';
-import { allExercises, exById, e1rm, isWork, workouts, activeWorkout, exHistory, lastSession, bestE1RM, progression, warmupSets, weeklyVolume, nextPlanDay, deloadState, deloadActive, deloadSuggestion, isUni, setUni, normUni, setText, recordFor, exRecords, planMinutes, exDevice, setExDevice, deviceText, wantsWarmup, setWarmup } from '../core/training.js';
+import { allExercises, exById, e1rm, isWork, workouts, activeWorkout, exHistory, exPrograms, lastSession, progression, warmupSets, weeklyVolume, planNext, deloadState, deloadActive, deloadSuggestion, isUni, setUni, normUni, setText, rirText, recordFor, exRecords, exDevice, setExDevice, deviceText, wantsWarmup, setWarmup } from '../core/training.js';
+import { activeProgramId, programById, programName, progOf, planDays, planState, dayItems, isRun } from '../core/programs.js';
 import { stretchSuggestion, openRoutine } from './mind.js';
 import { volumeTargets } from '../core/settings.js';
 import { startRest, stopRest } from '../timer.js';
@@ -11,18 +12,17 @@ import { lineChart } from '../charts.js';
 import { render, go } from '../router.js';
 import { badge } from './common.js';
 import { offCard, openOff } from './offtime.js';
+import { planCard, weekCard, gateCard, dayText, longDate } from './programs.js';
+import { openRun, runDetail, runRow, runCard } from './runs.js';
 
 const refresh = () => render();
-const DEFAULT_TARGET = { sets: 3, rmin: 8, rmax: 12, rir: 2, rest: 120 };
-const fmtRest = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-const plans = () => all('plans').sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+export const DEFAULT_TARGET = { sets: 3, rmin: 8, rmax: 12, rir: 2, rest: 120 };
+export const fmtRest = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
 /* =================== Übersicht =================== */
 export function trainingView() {
   const act = activeWorkout();
   if (act) return activeView(act);
-  const next = nextPlanDay();
-  const ps = plans();
   const recent = [...workouts()].reverse().slice(0, 12);
   return {
     title: 'Training',
@@ -30,33 +30,51 @@ export function trainingView() {
     node: h('div', null,
       offCard(),
       deloadCard(),
-      ps.length ? h('div', { class: 'card accent' },
-        h('div', { class: 'small muted' }, 'Als Nächstes'),
-        h('div', { class: 'row between' }, h('div', { class: 'mid' }, next.name), deloadActive() ? badge('Deload') : null),
-        h('div', { class: 'small muted mb' }, next.items.length ? `${next.items.length} Übungen${planMinutes(next) ? ' · ca. ' + planMinutes(next) + ' Min.' : ''} · ` + next.items.map((i) => exById(i.ex).name).join(', ') : 'Noch keine Übungen'),
-        h('button', { class: 'btn primary block', onclick: () => startWorkout(next.id) }, icon('play'), 'Training starten'),
-        ps.length > 1 ? h('div', { class: 'chips mt' }, ps.filter((p) => p.id !== next.id).map((p) => h('button', { class: 'chip', onclick: () => startWorkout(p.id) }, p.name))) : null)
-        : h('div', { class: 'card accent' },
-          h('div', { class: 'mid mb' }, 'Dein Plan, deine Regeln'),
-          h('p', { class: 'small muted mb' }, 'Lege deine Trainingstage an (z. B. „Push A“), wähle Übungen, Sätze, Wiederholungsbereich, Ziel-RIR und Pause.'),
-          h('button', { class: 'btn primary block', onclick: () => go('training/plaene') }, icon('plus'), 'Trainingstag anlegen')),
-      h('div', { class: 'grid2 mb' },
+      gateCard(),
+      planCard(),
+      nextCard(),
+      weekCard(),
+      h('div', { class: 'grid3 mb tr-btns' },
         h('button', { class: 'btn', onclick: () => go('training/plaene') }, icon('list'), 'Pläne'),
+        h('button', { class: 'btn', onclick: () => { haptic(); openRun(); } }, icon('run'), 'Lauf'),
         h('button', { class: 'btn', onclick: () => startWorkout(null) }, icon('plus'), 'Ohne Plan')),
       volumeCard(),
+      runCard(),
       h('div', { class: 'section-t' }, 'Verlauf'),
       recent.length ? h('div', { class: 'list' }, recent.map((w) => {
+        if (isRun(w)) return runRow(w);
         const sets = w.ex.reduce((s, e) => s + e.sets.filter(isWork).length, 0);
         const prs = w.ex.reduce((s, e) => s + e.sets.filter((x) => x.pr).length, 0);
-        return li({ icon: w.deload ? 'leaf' : 'dumbbell', title: w.name, sub: `${relDay(w.date)} · ${sets} Sätze · ${w.ex.length} Übungen${w.end && w.start ? ' · ' + Math.round((w.end - w.start) / 60000) + ' Min.' : ''}`, right: prs ? h('span', { class: 'badge g' }, icon('trophy'), String(prs)) : null, onclick: () => workoutDetail(w) });
+        const other = progOf(w) !== activeProgramId() ? ` · ${programName(progOf(w))}` : '';
+        return li({ icon: w.deload ? 'leaf' : 'dumbbell', title: w.name, sub: `${relDay(w.date)} · ${sets} Sätze · ${w.ex.length} Übungen${w.end && w.start ? ' · ' + Math.round((w.end - w.start) / 60000) + ' Min.' : ''}${other}`, right: prs ? h('span', { class: 'badge g' }, icon('trophy'), String(prs)) : null, onclick: () => workoutDetail(w) });
       })) : empty('trend', 'Noch keine Trainings gespeichert.')),
   };
 }
+/** Große Karte: heutige oder nächste Einheit des aktiven Plans */
+function nextCard() {
+  const days = planDays(), nx = planNext();
+  if (!nx) {
+    return h('div', { class: 'card accent' },
+      h('div', { class: 'mid mb' }, 'Dein Plan, deine Regeln'),
+      h('p', { class: 'small muted mb' }, 'Lege deine Trainingstage an (z. B. „Push A“), wähle Übungen, Sätze, Wiederholungsbereich, Ziel-RIR und Pause.'),
+      h('button', { class: 'btn primary block', onclick: () => go('training/programm/' + activeProgramId()) }, icon('plus'), 'Trainingstag anlegen'));
+  }
+  const { day, date } = nx, run = isRun(day), items = run ? [] : dayItems(day);
+  return h('div', { class: 'card accent' },
+    h('div', { class: 'small muted' }, !date ? 'Als Nächstes' : planState()?.pause ? 'Pausiert, freiwillig möglich' : date === todayStr() ? 'Heute' : `Heute frei · ${dayWhen(date)}`),
+    h('div', { class: 'row between' }, h('div', { class: 'mid' }, day.name), deloadActive() && !run ? badge('Deload') : null),
+    h('div', { class: 'small muted mb' }, [dayText(day), items.map((i) => exById(i.ex).name).join(', ')].filter(Boolean).join(' · ')),
+    h('button', { class: 'btn primary block', onclick: () => startWorkout(day.id) }, icon(run ? 'run' : 'play'), run ? 'Lauf eintragen' : 'Training starten'),
+    !date && days.length > 1 ? h('div', { class: 'chips mt' }, days.filter((d) => d.id !== day.id).map((d) => h('button', { class: 'chip', onclick: () => startWorkout(d.id) }, d.name))) : null);
+}
+/** „Morgen“, „Donnerstag“ oder „Mo., 4. Januar“ */
+export const dayWhen = (date) => (date === addDays(todayStr(), 1) ? 'Morgen' : date < addDays(todayStr(), 7) ? WD_LONG[weekdayIdx(date)] : longDate(date));
 
 /** „…“ oben rechts: Dinge, die man selten braucht */
 function trainingMenu(anchor) {
   popMenu(anchor, [
     { icon: 'listDots', label: 'Übungen', onclick: () => go('training/uebungen') },
+    { icon: 'run', label: 'Laufen', onclick: () => go('training/laufen') },
     { icon: 'sliders', label: 'Volumen-Ziele', onclick: editVolumeTargets },
     null,
     { icon: 'thermo', label: 'Krank oder Pause', onclick: () => openOff() },
@@ -124,42 +142,66 @@ function editVolumeTargets() {
 
 /* =================== Training starten =================== */
 export function startWorkout(dayId) {
+  const day = dayId ? get('plans', dayId) : null;
+  if (isRun(day)) { openRun({ day }); return; }
   if (activeWorkout()) { go('training'); return; }
   unlockAudio();
-  const day = dayId ? get('plans', dayId) : null;
-  const deload = !!deloadActive();
-  const w = { id: uid(), date: todayStr(), start: Date.now(), dayId: day?.id || null, name: day?.name || 'Freies Training', deload, ex: [] };
-  for (const it of day?.items || []) w.ex.push(buildExercise(it.ex, { sets: it.sets, rmin: it.rmin, rmax: it.rmax, rir: it.rir, rest: it.rest }, deload, it.note));
+  const prog = day ? progOf(day) : activeProgramId(), ps = day ? planState(programById(prog)) : null;
+  const w = { id: uid(), date: todayStr(), start: Date.now(), dayId: day?.id || null, name: day?.name || 'Freies Training', prog, deload: !!deloadActive(), ex: [] };
+  if (ps?.week) {
+    // Stand der Wochenplanung merken. light und test: so viel Prozent leichter
+    const { light, test, name, load = 10 } = ps.stage;
+    w.wk = { n: ps.n, total: ps.total, stage: name, ...(light ? { light: load } : test ? { test: load } : {}) };
+    if (light) w.deload = true;
+  }
+  for (const it of day ? dayItems(day, ps) : []) w.ex.push(buildExercise(it.ex, it, w, { note: it.note, alt: it.alt, it: it.id }));
   setSetting('activeWorkout', w);
   haptic('success');
   go('training');
 }
-function buildExercise(exId, target, deload, note) {
-  const t = { ...DEFAULT_TARGET, ...target };
-  const last = lastSession(exId);
-  const prog = progression(exId, t);
-  const ex = exById(exId);
-  const n = deload ? Math.max(1, Math.ceil(t.sets / 2)) : t.sets;
+/** Leichteres Gewicht für Entlastung und Testwoche, auf einen Gewichtssprung abgerundet */
+function lighter(w, pct, inc) {
+  if (!w) return w;
+  const x = round(Math.floor((w * (1 - pct / 100)) / inc + 1e-6) * inc, 0.25);
+  return x >= w * 0.7 ? x : w; // bei sehr kleinen Gewichten wäre ein ganzer Sprung zu viel
+}
+/** Letzte Einheit einer Übung im selben Plan. Bei Wochenplanung zählt der gleiche Wiederholungsbereich. */
+const lastOf = (act, e) => lastSession(e.ex, { exclude: act.id, prog: progOf(act), target: act.wk ? e.target : null });
+/** Übung mit vorbelegten Sätzen. act: Training mit prog, deload und wk, more: {note, alt, it: Id im Trainingstag} */
+function buildExercise(exId, target, act, { note = '', alt = null, it = null } = {}) {
+  const { sets: n0, rmin, rmax, rir, rirHi, rest } = { ...DEFAULT_TARGET, ...target };
+  const t = { sets: n0, rmin, rmax, rir, ...(rirHi ? { rirHi } : {}), rest };
+  const { light = null, test = null } = act.wk || {};
+  const manual = act.deload && light == null; // Deload von Hand: halbe Sätze, 10 % weniger. In der leichten Woche sagt der Plan, wie viel.
+  const last = lastOf(act, { ex: exId, target: t });
+  let prog = progression(exId, t, { weekly: !!act.wk, exclude: act.id, prog: progOf(act) });
+  const ex = exById(exId), inc = ex.inc || 2.5;
+  if (light != null && last) prog = { type: 'light', w: lighter(last.top, light, inc), text: `Leichte Woche: ${light ? `${fmtMax(light)} % weniger Gewicht, ` : ''}RIR ${rirText(t) || '–'}. Danach geht es mit ${kg(last.top)} kg weiter.` };
+  if (test != null) prog = { type: 'test', w: prog?.w ?? null, text: `Testsatz: so viele Wiederholungen, bis noch ${rirText(t) || '1'} im Tank ${t.rir === 1 && !t.rirHi ? 'ist' : 'sind'}. ${t.sets > 1 ? `Danach leicht mit RIR ${TEST_RIR}.` : ''}` };
+  const n = manual ? Math.max(1, Math.ceil(t.sets / 2)) : t.sets;
+  const fresh = manual || light != null || prog?.type === 'up' || prog?.type === 'shift'; // Wiederholungen neu, nicht wie letztes Mal
   const sets = [];
   for (let i = 0; i < n; i++) {
     const prev = last?.sets[i] || last?.sets[last.sets.length - 1];
     let w = prog?.w ?? prev?.w ?? null;
-    let r = prog?.type === 'up' ? t.rmin : (prev?.r ?? t.rmin);
-    if (deload && w) w = round(w * 0.9, (ex.inc || 2.5) >= 2.5 ? 2.5 : 1);
-    if (deload) r = Math.min(r, t.rmin);
-    const set = { w, r, rir: null, wu: false, done: false };
+    let r = light != null || prog?.type === 'up' ? t.rmin : prog?.type === 'shift' ? prog.r : (prev?.r ?? t.rmin);
+    if (manual && w) w = round(w * 0.9, inc >= 2.5 ? 2.5 : 1);
+    if (manual) r = Math.min(r, t.rmin);
+    const easy = test != null && i > 0;
+    if (easy) { w = lighter(w, test, inc); r = t.rmin; }
+    const set = { w, r, rir: null, wu: false, done: false, ...(easy ? { tr: TEST_RIR } : {}) };
     if (isUni(exId)) {
-      const pl = prev?.L, pr = prev?.R;
-      set.L = { w: deload || !pl ? w : (prog?.type === 'up' ? w : pl.w), r: pl && !deload && prog?.type !== 'up' ? pl.r : r };
-      set.R = { w: deload || !pr ? w : (prog?.type === 'up' ? w : pr.w), r: pr && !deload && prog?.type !== 'up' ? pr.r : r };
+      const own = (side) => (fresh || easy || !side ? { w, r } : { w: side.w, r: side.r });
+      set.L = own(prev?.L); set.R = own(prev?.R);
     }
     sets.push(set);
   }
   // 2.0.0: Aufwärmsätze nur, wenn Felix sie für diese Übung eingeschaltet hat
   const firstW = sets[0]?.w;
   const wu = wantsWarmup(exId) && firstW ? warmupSets(firstW, ex.inc).map((x) => ({ w: x.w, r: x.r, rir: null, wu: true, done: false })) : [];
-  return { ex: exId, target: t, sets: [...wu, ...sets], note: '', planNote: note || '', prog: prog?.text || null, progType: prog?.type || null };
+  return { ex: exId, target: t, sets: [...wu, ...sets], note: '', planNote: note || '', prog: prog?.text || null, progType: prog?.type || null, ...(it ? { it } : {}), ...(alt ? { alt } : {}) };
 }
+const TEST_RIR = 4; // leichte Sätze nach dem Testsatz
 
 function save(act) { setSetting('activeWorkout', act); }
 
@@ -186,7 +228,7 @@ function elapsedClock(act) {
   return el;
 }
 const setLabel = (e, x) => (x.wu ? 'A' + (e.sets.filter((y) => y.wu).indexOf(x) + 1) : String(e.sets.filter((y) => !y.wu).indexOf(x) + 1));
-const targetText = (t) => `Ziel ${t.sets} × ${t.rmin}–${t.rmax} Wdh.${t.rir != null ? ' · RIR ' + fmtMax(t.rir, 1) : ''} · Pause ${fmtRest(t.rest)}`;
+const targetText = (t) => `Ziel ${t.sets} × ${t.rmin}–${t.rmax} Wdh.${t.rir != null ? ' · RIR ' + rirText(t) : ''} · Pause ${fmtRest(t.rest)}`;
 /** „Letztes Mal“ für einen Satz: gleicher Arbeitssatz der letzten Einheit */
 function lastFor(e, x, last) {
   if (x.wu || !last) return '–';
@@ -207,7 +249,7 @@ function activeView(act) {
     node: h('div', null,
       e ? focusView(act, e, fi) : h('div', { class: 'card' }, empty('dumbbell', 'Noch keine Übung. Füge eine hinzu.')),
       act.ex.length ? exerciseList(act, fi) : null,
-      h('button', { class: 'btn block mb mt', onclick: () => pickExercise((id) => { act.ex.push(buildExercise(id, {}, act.deload)); act.focus = act.ex.length - 1; save(act); refresh(); }) }, icon('plus'), 'Übung hinzufügen'),
+      h('button', { class: 'btn block mb mt', onclick: () => pickExercise((id) => { act.ex.push(buildExercise(id, {}, act)); act.focus = act.ex.length - 1; save(act); refresh(); }) }, icon('plus'), 'Übung hinzufügen'),
       h('button', { class: 'btn primary block mb', onclick: () => finishWorkout(act) }, icon('check'), 'Training beenden'),
       h('button', { class: 'btn ghost block', onclick: async () => {
         if (await confirmSheet('Training verwerfen? Die Sätze werden nicht gespeichert.', { ok: 'Verwerfen', danger: true })) { setSetting('activeWorkout', null); stopRest(); go('heute'); }
@@ -218,16 +260,16 @@ function activeView(act) {
 function focusView(act, e, idx) {
   const ex = exById(e.ex);
   const t = e.target;
-  const last = lastSession(e.ex, act.id);
+  const last = lastOf(act, e), prog = progOf(act);
   const ni = nextOpen(e);
   const s = ni >= 0 ? e.sets[ni] : null;
   const work = e.sets.filter((x) => !x.wu);
   const uni = isUni(e.ex);
   if (s && s.rir === undefined) s.rir = null;
-  if (s && !s.wu && s.rir == null && t.rir != null && !s._rirSet) { s.rir = Math.round(t.rir); s._rirSet = true; }
-  const dev = exDevice(e.ex);
+  if (s && !s.wu && s.rir == null && t.rir != null && !s._rirSet) { s.rir = Math.round(s.tr ?? t.rirHi ?? t.rir); s._rirSet = true; }
+  const dev = exDevice(e.ex, prog);
   const anyDone = e.sets.some((x) => x.done);
-  const cap = act.deload ? ` · Deload` : '';
+  const cap = act.wk ? ` · Woche ${act.wk.n}, ${act.wk.stage}` : act.deload ? ' · Deload' : '';
   // Werte der aktuellen Zeile live mitschreiben, wenn ±-Knöpfe gedrückt werden
   const cur = { w: null, r: null };
   const upd = () => { if (cur.w) cur.w.textContent = kg(s.w); if (cur.r) cur.r.textContent = s.r ?? '–'; };
@@ -254,8 +296,8 @@ function focusView(act, e, idx) {
         h('h1', null, ex.name),
         h('div', { class: 'lt-sub' }, targetText(t))),
       h('button', { class: 'glass', 'aria-label': 'Optionen und Technik', onclick: () => exerciseMenu(act, e, idx) }, icon('more'))),
-    dev ? h('button', { class: 'device-row', onclick: () => editDevice(e.ex, refresh) }, icon('sliders'), h('span', { class: 'grow' }, h('span', { class: 's' }, 'Gerät: '), deviceText(dev)), h('span', { class: 'chev' }, icon('chev')))
-      : !anyDone ? h('button', { class: 'plain-btn', style: { fontSize: '15px', margin: '-6px 4px 8px' }, onclick: () => editDevice(e.ex, refresh) }, '+ Geräte-Einstellung (Sitz, Loch …)') : null,
+    dev ? h('button', { class: 'device-row', onclick: () => editDevice(e.ex, refresh, prog) }, icon('sliders'), h('span', { class: 'grow' }, h('span', { class: 's' }, 'Gerät: '), deviceText(dev)), h('span', { class: 'chev' }, icon('chev')))
+      : !anyDone ? h('button', { class: 'plain-btn', style: { fontSize: '15px', margin: '-6px 4px 8px' }, onclick: () => editDevice(e.ex, refresh, prog) }, '+ Geräte-Einstellung (Sitz, Loch …)') : null,
     e.prog && s && !s.wu ? h('div', { class: 'hint ' + (e.progType === 'up' ? 'up' : ''), style: { margin: '0 0 12px' } }, icon(e.progType === 'up' ? 'trend' : 'target'), h('span', null, e.prog)) : null,
     e.planNote || e.note ? h('div', { class: 'xs muted mb row', style: { gap: '6px', padding: '0 4px' } }, icon('note'), [e.planNote, e.note].filter(Boolean).join(' · ')) : null,
     h('div', { class: 'stbl' },
@@ -271,7 +313,7 @@ function focusView(act, e, idx) {
       h('button', { class: 'btn primary block save-set', onclick: () => saveSet(act, e, s) }, icon('check'), s.wu ? `Aufwärmsatz ${setLabel(e, s).slice(1)} speichern` : `Satz ${setLabel(e, s)} speichern`))
       : h('div', { class: 'hint up' }, icon('checkCircle'), h('span', null, 'Übung geschafft. Weiter mit der nächsten oder einen Satz anhängen.')),
     h('div', { class: 'row mt', style: { gap: '8px', flexWrap: 'wrap' } },
-      h('button', { class: 'btn xs', onclick: () => { const p = work.at(-1); const ns = { w: p?.w ?? null, r: p?.r ?? t.rmin, rir: null, wu: false, done: false }; if (p?.L) { ns.L = { ...p.L }; ns.R = { ...p.R }; } e.sets.push(ns); save(act); refresh(); } }, '+ Satz'),
+      h('button', { class: 'btn xs', onclick: () => { const p = work.at(-1); const ns = { w: p?.w ?? null, r: p?.r ?? t.rmin, rir: null, wu: false, done: false, ...(p?.tr != null ? { tr: p.tr } : {}) }; if (p?.L) { ns.L = { ...p.L }; ns.R = { ...p.R }; } e.sets.push(ns); save(act); refresh(); } }, '+ Satz'),
       e.sets.some((x) => !x.done) ? h('button', { class: 'btn xs', onclick: () => { const i = e.sets.map((x) => x.done).lastIndexOf(false); if (i >= 0) e.sets.splice(i, 1); save(act); refresh(); } }, '− Satz') : null,
       h('span', { class: 'grow' }),
       h('button', { class: 'btn xs', onclick: () => warmupSheet(act, e) }, icon('flame'), 'Aufwärmen')),
@@ -341,14 +383,14 @@ function exSheet(act, e, idx) {
 }
 
 /** Geräte-Einstellung (Sitzhöhe, Lehne, Loch/Stift, Notiz) – wird über dem ersten Satz gezeigt */
-export function editDevice(exId, after) {
-  const d = exDevice(exId) || {};
+export function editDevice(exId, after, prog) {
+  const d = exDevice(exId, prog) || {};
   formSheet(`Gerät · ${exById(exId).name}`, [
     { key: 'seat', label: 'Sitzhöhe', value: d.seat || '', placeholder: 'z. B. 4' },
     { key: 'back', label: 'Lehne', value: d.back || '', placeholder: 'z. B. 2' },
     { key: 'pin', label: 'Loch / Stift / Ablage', value: d.pin || '', placeholder: 'z. B. 9' },
     { key: 'note', label: 'Sonstiges', value: d.note || '', placeholder: 'z. B. Bank flach, Griff eng' },
-  ], (v) => { setExDevice(exId, v); toast('Gerät gespeichert'); after?.(); });
+  ], (v) => { setExDevice(exId, v, prog); toast('Gerät gespeichert'); after?.(); });
 }
 
 /** Werte für L/R vorbereiten (Standard: beide Seiten gleich) */
@@ -399,14 +441,16 @@ function saveSet(act, e, s) {
   haptic('success');
   if (!s.wu && s.r) {
     const others = act.ex.filter((x) => x.ex === e.ex).flatMap((x) => x.sets.filter((y) => y.done && !y.wu && y !== s));
-    const rec = recordFor(e.ex, s, act.id, others);
+    const rec = recordFor(e.ex, s, act.id, others, progOf(act));
     if (rec) { s.pr = true; confetti(); toast(`Rekord! ${exById(e.ex).name}: ${rec.text.split(': ')[1]}`, 3500); }
   }
   // nächsten Arbeitssatz mit dem gerade benutzten Gewicht vorbelegen
   const nx = e.sets.find((x) => !x.done && !x.wu);
   if (nx && !s.wu) {
-    nx.w = s.w;
-    if (s.L && nx) { nx.L = { w: s.L.w, r: nx.L?.r ?? nx.r ?? s.L.r }; nx.R = { w: s.R.w, r: nx.R?.r ?? nx.r ?? s.R.r }; }
+    // Testwoche: nach dem schweren Testsatz geht es leichter weiter
+    const same = (w) => (nx.tr != null && s.tr == null ? lighter(w, act.wk?.test ?? 10, exById(e.ex).inc || 2.5) : w);
+    nx.w = same(s.w);
+    if (s.L && nx) { nx.L = { w: same(s.L.w), r: nx.L?.r ?? nx.r ?? s.L.r }; nx.R = { w: same(s.R.w), r: nx.R?.r ?? nx.r ?? s.R.r }; }
   }
   const isLast = e.sets.every((x) => x.done);
   if (isLast) { act.focus = null; act.focus = focusIdx(act); }
@@ -417,14 +461,14 @@ function saveSet(act, e, s) {
   const ns = nsI >= 0 ? ne.sets[nsI] : null;
   const saved = `${s.wu ? 'Aufwärmsatz' : 'Satz ' + setLabel(e, s)} gespeichert · ${setText(s)}`;
   if (!ns) { toast('Alle Sätze geschafft – tippe auf „Beenden“', 3500); return; }
-  const lastNe = lastSession(ne.ex, act.id);
+  const lastNe = lastOf(act, ne);
   const ctx = {
     saved, wname: act.name, wstart: act.start,
     next: {
       name: exById(ne.ex).name, set: ns.wu ? 'Aufwärmsatz' : 'Satz ' + setLabel(ne, ns), newEx: ne !== e,
-      target: `Ziel ${ns.w != null ? kg(ns.w) + ' kg × ' : ''}${ns.r ?? ne.target.rmin}${!ns.wu && ne.target.rir != null ? ' · RIR ' + fmtMax(ne.target.rir, 1) : ''}`,
+      target: `Ziel ${ns.w != null ? kg(ns.w) + ' kg × ' : ''}${ns.r ?? ne.target.rmin}${!ns.wu && ne.target.rir != null ? ' · RIR ' + (ns.tr ?? rirText(ne.target)) : ''}`,
       last: !ns.wu && lastFor(ne, ns, lastNe) !== '–' ? 'zuletzt ' + lastFor(ne, ns, lastNe) : '',
-      device: deviceText(exDevice(ne.ex)),
+      device: deviceText(exDevice(ne.ex, progOf(act))),
     },
   };
   startRest(s.wu ? 60 : isLast ? Math.min(e.target.rest, 120) : e.target.rest, ns.wu ? 'Aufwärmen' : 'Pause', ctx);
@@ -467,14 +511,43 @@ function exerciseMenu(act, e, idx) {
       save(act); s.refresh(); refresh();
     }, 'Gilt ab jetzt für diese Übung: leichte Sätze vor dem ersten Arbeitssatz (z. B. 40 %, 60 %, 75 %, 85 %).')),
     h('div', { class: 'list' },
-      li({ icon: 'sliders', title: 'Geräte-Einstellung', sub: deviceText(exDevice(e.ex)) || 'Sitzhöhe, Lehne, Loch …', onclick: () => { s.close(); editDevice(e.ex, refresh); } }),
-      li({ icon: 'target', title: 'Ziel ändern', sub: `${e.target.sets} × ${e.target.rmin}–${e.target.rmax} · RIR ${e.target.rir} · ${fmtRest(e.target.rest)}`, onclick: () => { s.close(); editTarget(e.target, () => { save(act); refresh(); }); } }),
+      li({ icon: 'sliders', title: 'Geräte-Einstellung', sub: deviceText(exDevice(e.ex, progOf(act))) || 'Sitzhöhe, Lehne, Loch …', onclick: () => { s.close(); editDevice(e.ex, refresh, progOf(act)); } }),
+      li({ icon: 'target', title: 'Ziel ändern', sub: `${e.target.sets} × ${e.target.rmin}–${e.target.rmax} · RIR ${rirText(e.target) || '–'} · ${fmtRest(e.target.rest)}`, onclick: () => { s.close(); editTarget(e.ex, e.target, () => { save(act); refresh(); }); } }),
       li({ icon: 'note', title: 'Notiz', sub: e.note || 'z. B. Sitzposition, Griff', onclick: () => { s.close(); formSheet('Notiz', [{ key: 'n', label: 'Notiz', type: 'textarea', value: e.note }], (v) => { e.note = v.n; save(act); refresh(); }); } }),
-      li({ icon: 'trend', title: 'Verlauf & Rekorde', onclick: () => { s.close(); exerciseDetail(e.ex); } }),
+      li({ icon: 'trend', title: 'Verlauf & Rekorde', onclick: () => { s.close(); exerciseDetail(e.ex, progOf(act)); } }),
       idx > 0 ? li({ icon: 'up', title: 'Nach oben', onclick: () => { act.ex.splice(idx - 1, 0, act.ex.splice(idx, 1)[0]); act.focus = idx - 1; save(act); s.close(); refresh(); } }) : null,
       idx < act.ex.length - 1 ? li({ icon: 'down', title: 'Nach unten', onclick: () => { act.ex.splice(idx + 1, 0, act.ex.splice(idx, 1)[0]); act.focus = idx + 1; save(act); s.close(); refresh(); } }) : null,
-      li({ icon: 'swap', title: 'Übung tauschen', onclick: () => { s.close(); pickExercise((id) => { act.ex[idx] = buildExercise(id, e.target, act.deload); save(act); refresh(); }); } }),
+      e.alt ? li({ icon: 'swap', title: 'Ersatzübung nehmen', sub: e.alt.name, onclick: () => { s.close(); useAlt(act, idx); } }) : null,
+      li({ icon: 'swap', title: e.alt ? 'Andere Übung nehmen' : 'Übung tauschen', onclick: () => { s.close(); pickExercise((id) => replaceEx(act, idx, id)); } }),
       li({ icon: 'trash', title: 'Aus diesem Training entfernen', onclick: () => { act.ex.splice(idx, 1); act.focus = null; save(act); s.close(); refresh(); } }))));
+}
+
+/** Übung im laufenden Training ersetzen. Schon erledigte Sätze bleiben, dann kommen nur noch die offenen Sätze mit der neuen Übung. */
+function replaceEx(act, idx, exId, more = {}) {
+  const e = act.ex[idx], done = e.sets.filter((x) => x.done), n = done.filter((x) => !x.wu).length;
+  const nx = buildExercise(exId, { ...e.target, sets: Math.max(1, e.target.sets - n) }, act, { it: e.it, ...more });
+  if (done.length) { e.sets = done; act.ex.splice(idx + 1, 0, nx); act.focus = idx + 1; } else act.ex[idx] = nx;
+  save(act); refresh();
+}
+/** Ersatzübung aus dem Plan: nur heute oder ab jetzt immer */
+function useAlt(act, idx) {
+  const e = act.ex[idx], alt = e.alt, old = exById(e.ex);
+  const take = () => {
+    if (!allExercises().some((x) => x.id === alt.id)) { const { note, ...x } = alt; put('exercises', { ...x, src: 'custom' }); }
+    // Die beiden tauschen die Rollen, so kommst du jederzeit zurück
+    const { id, name, primary, secondary, equip, inc } = old, note = e.planNote || '';
+    return { note: alt.note || '', alt: { id, name, primary, secondary, equip, inc, ...(note ? { note } : {}) } };
+  };
+  const day = act.dayId ? get('plans', act.dayId) : null, inPlan = day?.items.find((x) => x.id === e.it && x.ex === e.ex);
+  const s = sheet('Ersatzübung', () => h('div', null,
+    h('p', { class: 'muted', style: { margin: '0 0 16px', lineHeight: 1.45 } }, `„${alt.name}“ statt „${old.name}“. Sätze, Wiederholungen und RIR bleiben gleich.`),
+    h('div', { class: 'col' },
+      h('button', { class: 'btn primary block', onclick: () => { s.close(); replaceEx(act, idx, alt.id, take()); } }, 'Nur heute'),
+      inPlan ? h('button', { class: 'btn block', onclick: () => {
+        const more = take();
+        Object.assign(inPlan, { ex: alt.id, ...more }); put('plans', day);
+        s.close(); replaceEx(act, idx, alt.id, more); toast('Im Plan getauscht');
+      } }, 'Ab jetzt im Plan') : null)));
 }
 
 function warmupSheet(act, e) {
@@ -515,7 +588,7 @@ function finishWorkout(act) {
     w.end = Date.now();
     w.check = { energy: v.energy, joints: v.joints, soreness: v.soreness, motivation: v.motivation };
     w.note = v.note;
-    w.ex = w.ex.map((e) => ({ ex: e.ex, target: e.target, note: e.note, sets: e.sets.filter((s) => s.done).map(({ _rirSet, ...x }) => x) })).filter((e) => e.sets.length);
+    w.ex = w.ex.map((e) => ({ ex: e.ex, target: e.target, note: e.note, sets: e.sets.filter((s) => s.done).map(({ _rirSet, tr, ...x }) => x) })).filter((e) => e.sets.length);
     put('workouts', w);
     setSetting('activeWorkout', null);
     stopRest();
@@ -536,23 +609,26 @@ function wStats(w) {
     min: w.end && w.start ? Math.round((w.end - w.start) / 60000) : null,
   };
 }
-/** Letztes Training desselben Tages (gleicher Plan oder Name) vor diesem */
+/** Letztes Training desselben Tages (gleicher Trainingstag oder Name) vor diesem. Leichte Wochen sind kein fairer Vergleich. */
 function previousSame(w) {
-  const list = workouts().filter((x) => x.id !== w.id && (w.dayId ? x.dayId === w.dayId : x.name === w.name) && (x.date < w.date || (x.date === w.date && (x.start || 0) < (w.start || 0))));
+  if (w.deload) return null;
+  const list = workouts().filter((x) => x.id !== w.id && !x.deload && !isRun(x) && progOf(x) === progOf(w) && (w.dayId ? x.dayId === w.dayId : x.name === w.name) && (x.date < w.date || (x.date === w.date && (x.start || 0) < (w.start || 0))));
   return list[list.length - 1] || null;
 }
 export function workoutSummary(w, { fresh = false } = {}) {
+  if (isRun(w)) return runDetail(w, { fresh });
   const st = wStats(w);
   const prev = previousSame(w);
   const pv = prev ? wStats(prev) : null;
   const pct = (a, b) => (b ? Math.round(((a - b) / b) * 100) : null);
-  const dVol = pv ? pct(st.vol, pv.vol) : null;
+  const dVol = pv && w.wk?.test == null && prev.wk?.test == null ? pct(st.vol, pv.vol) : null;
+  const about = [fmtDate(w.date, { weekday: 'long', day: 'numeric', month: 'long' }), w.wk ? `Woche ${w.wk.n}, ${w.wk.stage}` : w.deload ? 'Deload' : null, progOf(w) !== activeProgramId() ? programName(progOf(w)) : null].filter(Boolean).join(' · ');
   const tile = (label, val, unit, sub) => h('div', { class: 'tile' }, h('div', { class: 'lbl' }, label), h('div', { class: 'val' }, val, unit ? h('small', null, unit) : null), sub ? h('div', { class: 'xs muted' }, sub) : null);
   const stretch = (() => { try { return stretchSuggestion(w); } catch { return null; } })();
   const s = sheet(fresh ? 'Zusammenfassung' : w.name, () => h('div', null,
     fresh ? h('div', { class: 'sum-hero' }, h('div', { class: 'done-ico' }, icon('checkCircle')), h('h2', null, `${w.name} geschafft`),
-      h('div', { class: 'small muted' }, fmtDate(w.date, { weekday: 'long', day: 'numeric', month: 'long' }) + (w.deload ? ' · Deload' : '')))
-      : h('div', { class: 'small muted mb' }, `${fmtDate(w.date, { weekday: 'long', day: 'numeric', month: 'long' })}${w.deload ? ' · Deload' : ''}`),
+      h('div', { class: 'small muted' }, about))
+      : h('div', { class: 'small muted mb' }, about),
     h('div', { class: 'sum-grid' },
       tile('Dauer', st.min != null ? fmt(st.min) : '–', 'Min.'),
       tile('Arbeitssätze', fmt(st.sets), null, pv ? `letztes Mal ${fmt(pv.sets)}` : null),
@@ -588,63 +664,18 @@ export function workoutSummary(w, { fresh = false } = {}) {
 /* =================== Verlauf =================== */
 function workoutDetail(w) { return workoutSummary(w); }
 
-/* =================== Pläne =================== */
-export function plansView() {
-  const ps = plans();
-  return {
-    title: 'Trainingstage', back: 'training',
-    node: h('div', null,
-      h('p', { class: 'small muted mb' }, 'Die Reihenfolge bestimmt, welcher Tag als Nächstes vorgeschlagen wird.'),
-      ps.length ? h('div', { class: 'list' }, ps.map((p, i) => h('div', { class: 'li' },
-        h('button', { class: 'grow', style: { textAlign: 'left' }, onclick: () => go('training/plan/' + p.id) },
-          h('div', { class: 't' }, p.name), h('div', { class: 's' }, `${p.items.length} Übungen · ${p.items.reduce((s, x) => s + (x.sets || 0), 0)} Sätze`)),
-        i > 0 ? h('button', { class: 'icon-btn', onclick: () => { swapOrder(ps, i, i - 1); } }, icon('up')) : null,
-        h('button', { class: 'icon-btn', onclick: () => go('training/plan/' + p.id) }, icon('edit'))))) : empty('cal', 'Noch keine Trainingstage.'),
-      h('button', { class: 'btn primary block', onclick: () => formSheet('Neuer Trainingstag', [{ key: 'name', label: 'Name', placeholder: 'z. B. Push A' }], (v) => {
-        if (!v.name.trim()) return false;
-        const p = put('plans', { name: v.name.trim(), order: ps.length, items: [] });
-        setTimeout(() => go('training/plan/' + p.id), 250);
-      }) }, icon('plus'), 'Trainingstag anlegen')),
-  };
-}
-function swapOrder(ps, a, b) {
-  ps.forEach((p, i) => (p.order = i));
-  [ps[a].order, ps[b].order] = [ps[b].order, ps[a].order];
-  put('plans', ps[a]); put('plans', ps[b]); haptic(); refresh();
-}
-
-export function planEditView(p) {
-  const id = p.sub.split('/')[1];
-  const plan = get('plans', id);
-  if (!plan) return { title: 'Nicht gefunden', back: 'training/plaene', node: empty('info', 'Dieser Trainingstag existiert nicht mehr.') };
-  const savePlan = () => { put('plans', plan); refresh(); };
-  return {
-    title: plan.name, back: 'training/plaene',
-    actions: [h('button', { class: 'icon-btn', onclick: () => formSheet('Umbenennen', [{ key: 'name', label: 'Name', value: plan.name }], (v) => { plan.name = v.name.trim() || plan.name; savePlan(); }) }, icon('edit'))],
-    node: h('div', null,
-      plan.items.length ? h('div', { class: 'list' }, plan.items.map((it, i) => h('div', { class: 'li' },
-        h('button', { class: 'grow', style: { textAlign: 'left' }, onclick: () => editTarget(it, savePlan, true) },
-          h('div', { class: 't' }, exById(it.ex).name, isUni(it.ex) ? h('span', { class: 'badge', style: { marginLeft: '6px' } }, 'L/R') : null),
-          h('div', { class: 's' }, `${it.sets} × ${it.rmin}–${it.rmax} · RIR ${it.rir} · Pause ${fmtRest(it.rest)}${it.note ? ' · ' + it.note : ''}`)),
-        i > 0 ? h('button', { class: 'icon-btn', onclick: () => { plan.items.splice(i - 1, 0, plan.items.splice(i, 1)[0]); savePlan(); } }, icon('up')) : null,
-        h('button', { class: 'icon-btn', onclick: () => { plan.items.splice(i, 1); savePlan(); } }, icon('x'))))) : empty('dumbbell', 'Füge Übungen hinzu.'),
-      h('button', { class: 'btn primary block mb', onclick: () => pickExercise((exId) => { const it = { id: uid(), ex: exId, ...DEFAULT_TARGET }; plan.items.push(it); savePlan(); editTarget(it, savePlan, true); }) }, icon('plus'), 'Übung hinzufügen'),
-      h('button', { class: 'btn block mb', onclick: () => startWorkout(plan.id) }, icon('play'), 'Diesen Tag jetzt trainieren'),
-      h('button', { class: 'btn danger block', onclick: async () => { if (await confirmSheet(`„${plan.name}“ löschen? Gespeicherte Trainings bleiben erhalten.`, { ok: 'Löschen', danger: true })) { del('plans', plan.id); go('training/plaene'); } } }, 'Trainingstag löschen')),
-  };
-}
-
-function editTarget(t, after, withNote) {
-  formSheet(exById(t.ex)?.name || 'Ziel', [
+/** Ziel nur für dieses Training ändern. Im Plan geht das über den Trainingstag. */
+function editTarget(exId, t, after) {
+  formSheet(exById(exId).name, [
     { key: 'sets', label: 'Arbeitssätze', type: 'number', int: true, value: t.sets },
     { key: 'rmin', label: 'Wiederholungen min', type: 'number', int: true, value: t.rmin },
     { key: 'rmax', label: 'Wiederholungen max', type: 'number', int: true, value: t.rmax },
     { key: 'rir', label: 'Ziel-RIR', type: 'number', value: t.rir, hint: 'Wiederholungen in Reserve (meist 1–3)' },
     { key: 'rest', label: 'Pause (Sekunden)', type: 'number', int: true, value: t.rest, hint: 'z. B. 180 für Grundübungen, 90 für Isolation' },
-    ...(withNote ? [{ key: 'note', label: 'Notiz (optional)', value: t.note || '' }] : []),
   ], (v) => {
     t.sets = Math.max(1, num(v.sets) || 3); t.rmin = num(v.rmin) || 8; t.rmax = Math.max(t.rmin, num(v.rmax) || t.rmin);
-    t.rir = num(v.rir); t.rest = num(v.rest) || 120; if (withNote) t.note = v.note;
+    const rir = num(v.rir); if (rir !== t.rir) { t.rir = rir; delete t.rirHi; }
+    t.rest = num(v.rest) || 120;
     after();
   });
 }
@@ -696,14 +727,14 @@ export function exerciseChart(hist, metric = 'top') {
 }
 
 let detailMetric = 'top';
-export function exerciseDetail(exId) {
+export function exerciseDetail(exId, prog = activeProgramId()) {
   const ex = exById(exId);
-  const hist = exHistory(exId);
-  const rec = exRecords(exId);
-  const bestVol = hist.length ? hist.reduce((a, b) => (b.volume > a.volume ? b : a)) : null;
-  const s = sheet(ex.name, () => h('div', null,
+  const ids = [...new Set([activeProgramId(), ...exPrograms(exId)])];
+  if (ids.length > 1 && !exPrograms(exId).includes(prog)) prog = ids[1]; // im aktiven Plan noch leer: gleich den Plan mit Verlauf zeigen
+  const detail = (hist, rec) => h('div', null,
     h('div', { class: 'small muted mb' }, [ex.primary.map((m) => MUSCLES[m]).join(', '), ex.secondary.length ? 'indirekt: ' + ex.secondary.map((m) => MUSCLES[m]).join(', ') : null, ex.equip].filter(Boolean).join(' · ')),
     ex.note ? h('div', { class: 'card' }, h('div', { class: 'small bold mb' }, 'Technik'), h('p', { class: 'small', style: { color: '#c7c7cc', lineHeight: 1.5 } }, ex.note)) : null,
+    ids.length > 1 ? h('div', { class: 'mb' }, chips(ids.map((id) => ({ value: id, label: programName(id) })), prog, (v) => { prog = v; s.refresh(); })) : null,
     hist.length ? h('div', null,
       h('div', { class: 'grid2 mb' },
         h('div', { class: 'card tight', style: { marginBottom: 0 } }, h('div', { class: 'xs muted row', style: { gap: '5px' } }, icon('trophy'), 'Rekord (schwerster Satz)'), h('div', { class: 'mid' }, setText(rec.top.set || rec.top)), h('div', { class: 'xs muted' }, relDay(rec.top.date))),
@@ -717,7 +748,8 @@ export function exerciseDetail(exId) {
       h('div', { class: 'card' }, h('h3', { class: 'h3 mb' }, 'Letzte Einheiten'),
         [...hist].reverse().slice(0, 10).map((x) => h('div', { class: 'kv' }, h('span', { class: 'muted' }, relDay(x.date)), h('span', { class: 'v small', style: { textAlign: 'right' } }, x.sets.map((y) => setText(y, { short: true })).join('  ')))))) : h('div', { class: 'small muted mb' }, 'Noch keine Sätze geloggt.'),
     h('div', { class: 'card tight' }, toggleRow('Einseitig (Links/Rechts pro Satz)', isUni(exId), (on) => { setUni(exId, on); s.refresh(); }, 'Für einarmige oder einbeinige Übungen')),
-    h('button', { class: 'btn block mt', onclick: () => editExercise(ex, () => refresh()) }, icon('edit'), ex.src === 'base' ? 'Anpassen (eigene Kopie)' : 'Bearbeiten')));
+    h('button', { class: 'btn block mt', onclick: () => editExercise(ex, () => refresh()) }, icon('edit'), ex.src === 'base' ? 'Anpassen (eigene Kopie)' : 'Bearbeiten'));
+  const s = sheet(ex.name, () => detail(exHistory(exId, null, prog), exRecords(exId, null, prog)));
   return s;
 }
 
@@ -743,5 +775,3 @@ export function editExercise(existing, after) {
     existing?.src === 'custom' ? h('button', { class: 'btn danger block mt', onclick: async () => { if (await confirmSheet('Übung löschen? Verlauf bleibt erhalten.', { ok: 'Löschen', danger: true })) { del('exercises', e.id); s.close(); refresh(); } } }, 'Löschen') : null));
 }
 const toggle = (arr, k) => (arr.includes(k) ? arr.filter((x) => x !== k) : [...arr, k]);
-
-export { bar, weekDates, daysBetween };

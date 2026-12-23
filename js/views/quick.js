@@ -4,7 +4,8 @@ import { all } from '../db.js';
 import { fmt, fmtMax, todayStr, sum } from '../util.js';
 import { meals, mealById, currentMealId } from '../core/settings.js';
 import { recentFoods, entryNut, unitOf, isDrink, DRINK_MEAL, kcalOf } from '../core/nutrition.js';
-import { nextPlanDay, activeWorkout } from '../core/training.js';
+import { planNext, activeWorkout } from '../core/training.js';
+import { isRun } from '../core/programs.js';
 import { openFoodPicker, openAmount, logFood, applyTemplate } from './food.js';
 import { openWeight, openSleep, addWater } from './lifestyle.js';
 import { startWorkout } from './training.js';
@@ -22,7 +23,7 @@ export function openQuick() {
     const meal = mealById(mealId);
     const act = (ic, color, label, onclick) => h('button', { class: 'q-act', onclick: () => { haptic(); onclick(); } },
       h('span', { class: 'q-ico', style: { background: color } }, icon(ic)), label);
-    const next = nextPlanDay();
+    const nx = planNext(), next = nx && (!nx.date || nx.date === date) ? nx.day : null, run = !activeWorkout() && isRun(next); // heute laut Plan frei: zur Übersicht
     const tpls = all('templates');
     const recent = recentFoods(30).filter(({ food }) => !isDrink(food)).slice(0, 6);
     return h('div', null,
@@ -32,7 +33,7 @@ export function openQuick() {
         act('drop', '#0A84FF', 'Wasser +250', () => { addWater(date, 250); toast('+250 ml Wasser'); }),
         act('scale', '#BF5AF2', 'Gewicht', () => { s.close(); openWeight(date); }),
         act('moon', '#5E5CE6', 'Schlaf', () => { s.close(); openSleep(date); }),
-        act('dumbbell', '#30D158', activeWorkout() ? 'Training läuft' : 'Training', () => { s.close(); if (activeWorkout() || !next) go('training'); else startWorkout(next.id); })),
+        act(run ? 'run' : 'dumbbell', '#30D158', activeWorkout() ? 'Training läuft' : run ? 'Lauf' : 'Training', () => { s.close(); if (activeWorkout() || !next) go('training'); else startWorkout(next.id); })),
       tpls.length ? h('div', null,
         h('div', { class: 'section-t' }, 'Vorlagen · 1 Tipp = eintragen'),
         h('div', { class: 'chips', style: { flexWrap: 'wrap' } }, tpls.map((t) => {

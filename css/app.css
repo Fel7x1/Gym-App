@@ -1007,3 +1007,44 @@ button.hb-row:active { background: var(--card3); }
 .md-link { width: 100%; text-align: left; }
 .md-link > .ellipsis { max-width: 46%; color: #AEAEB2; }
 .md-save { min-height: 52px; }
+
+/* ---------- 2.3.0: Trainingspläne, Wochen, Laufen ---------- */
+.off-card .st-btn { background: var(--card3); }
+.pg-now { display: flex; align-items: flex-end; gap: 14px; margin-top: 10px; }
+.pg-wave { display: flex; align-items: flex-end; gap: 3px; width: 108px; height: 38px; flex: none; }
+.pg-wave i { flex: 1; min-width: 2px; border-radius: 2.5px; background: #48484A; }
+.pg-wave i.past { background: rgba(48, 209, 88, .42); }
+.pg-wave i.cur { background: var(--accent); }
+.pg-note { display: flex; gap: 8px; align-items: flex-start; margin-top: 12px; font-size: 14px; line-height: 1.4; color: #D1D1D6; }
+.pg-note svg { width: 16px; height: 16px; flex: none; margin-top: 2px; color: var(--muted); }
+.pg-pause { display: flex; align-items: center; gap: 12px; margin-top: 12px; }
+.pg-pause > svg { width: 22px; height: 22px; flex: none; color: #D1D1D6; }
+.pg-pause .grow b { display: block; font-size: 17px; font-weight: 600; }
+.pg-pause small { font-size: 13px; color: var(--muted); }
+.pg-wd { flex: none; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: var(--fill); color: #D1D1D6; font-size: 14px; font-weight: 600; }
+.pg-wd.cur { background: var(--accent); color: #000; }
+.pg-ok { color: var(--accent); display: flex; }
+.pg-ok svg { width: 20px; height: 20px; stroke-width: 2.6; }
+.pg-check { display: flex; gap: 12px; align-items: flex-start; padding: 8px 4px; }
+.pg-check > svg { width: 22px; height: 22px; flex: none; margin-top: 1px; color: var(--muted); }
+.pg-check.ok > svg { color: var(--accent); }
+.pg-check.bad > svg { color: var(--yellow); }
+.pg-check b { display: block; font-size: 17px; font-weight: 600; }
+.pg-check small { display: block; font-size: 14px; color: var(--muted); line-height: 1.35; }
+.pg-text { width: 100%; text-align: left; white-space: pre-wrap; font-size: 15px; line-height: 1.45; color: #D1D1D6; }
+.pg-pick { border-top: .5px solid #48484A; border-bottom: .5px solid #48484A; margin-bottom: 4px; }
+.pg-paste summary { padding: 10px 4px; color: var(--muted); font-size: 15px; }
+.pg-paste[open] summary { margin-bottom: 6px; }
+.tr-btns { grid-template-columns: 1fr 1fr 1.2fr; }
+.tr-btns .btn { padding-left: 6px; padding-right: 6px; gap: 5px; font-size: 15px; white-space: nowrap; }
+.tc-more { margin-top: 14px; padding-top: 14px; border-top: .5px solid var(--line); gap: 12px; }
+.rn-time { display: flex; align-items: center; gap: 6px; }
+.rn-time input { text-align: center; min-width: 0; }
+.rn-pace { margin: -4px 4px 16px; font-size: 14px; color: var(--muted); }
+.rn-pace b { color: var(--text); font-size: 17px; font-family: var(--rounded); font-variant-numeric: tabular-nums; }
+.rn-effort { display: grid; grid-template-columns: repeat(10, 1fr); gap: 4px; margin-bottom: 6px; }
+.rn-effort button { min-height: 44px; border-radius: 10px; background: var(--card2); font-size: 16px; font-weight: 600; color: #D1D1D6; }
+.rn-effort button.on { background: var(--accent); color: #000; }
+.rn-bars .wbar i { background: rgba(48, 209, 88, .42); }
+.rn-bars .wbar.cur i { background: var(--accent); }
+.rn-bars .wbar.cur .wk { color: var(--accent); }

@@ -1,5 +1,6 @@
 // Krank / Pause (2.1.0): Zeiträume, in denen nichts zählt. Die Serie bleibt stehen, die Bilanz lässt die Tage aus.
-// Gespeichert als Einstellung 'offTime': [{kind: 'krank'|'pause', from: 'YYYY-MM-DD', to: 'YYYY-MM-DD' | null}], to = null heißt „Ende offen“.
+// Gespeichert als Einstellung 'offTime': [{kind: 'krank'|'pause', from: 'YYYY-MM-DD', to: 'YYYY-MM-DD' | null, plan?}], to = null heißt „Ende offen“.
+// plan (2.3.0): Id des Trainingsplans, dessen Wochen in dieser Zeit mitpausieren.
 import { setting, setSetting } from '../db.js';
 import { todayStr, addDays, daysBetween } from '../util.js';
 
@@ -45,20 +46,22 @@ function join(periods) {
   const out = [];
   for (const p of [...periods].sort((a, b) => (a.from < b.from ? -1 : 1))) {
     const last = out[out.length - 1];
-    if (last && last.kind === p.kind && last.to != null && addDays(last.to, 1) === p.from) last.to = p.to;
-    else out.push({ kind: p.kind, from: p.from, to: p.to ?? null });
+    if (last && last.kind === p.kind && last.plan === p.plan && last.to != null && addDays(last.to, 1) === p.from) last.to = p.to;
+    else out.push({ kind: p.kind, from: p.from, to: p.to ?? null, ...(p.plan ? { plan: p.plan } : {}) });
   }
   return out;
 }
 /** Liste, wie sie nach dem Eintragen aussähe (auch für die Vorschau im Blatt). old = Zeitraum, der dabei ersetzt wird. */
-export function withOff({ kind, from, to = null }, old = null) {
+export function withOff({ kind, from, to = null, plan }, old = null) {
   let ps = offPeriods();
   if (old) ps = cut(ps, old.from, old.to);
-  return join([...cut(ps, from, to), { kind, from, to }]);
+  return join([...cut(ps, from, to), { kind, from, to, plan }]);
 }
+/** Liste ohne diesen Zeitraum */
+export const withoutOff = ({ from, to }) => join(cut(offPeriods(), from, to));
 export function setOff(p, old = null) { setSetting('offTime', withOff(p, old)); }
 /** Zeitraum oder einzelnen Tag wieder freigeben */
-export function clearOff(from, to = from) { setSetting('offTime', join(cut(offPeriods(), from, to))); }
+export function clearOff(from, to = from) { setSetting('offTime', withoutOff({ from, to })); }
 /** „Wieder fit“: Ab heute zählt alles wieder normal */
 export function endOff(today = todayStr()) {
   const run = offRun(today);

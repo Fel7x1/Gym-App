@@ -318,10 +318,10 @@ export function play(r) {
 
 /* ---------- Vorschläge ---------- */
 const PUSH = ['chest', 'frontdelt', 'sidedelt', 'triceps'], PULL = ['lats', 'upperback', 'reardelt', 'biceps', 'forearms'], LEGS = ['quads', 'hams', 'glutes', 'adductors', 'calves'];
-/** Passende Dehn-Kombi zu einem Training (Push, Pull oder Beine) */
+/** Passende Dehn-Kombi zu einem Training (Push, Pull, Beine oder Lauf) */
 export function stretchSuggestion(w) {
   if (!w) return null;
-  let type = /push/i.test(w.name) ? 'push' : /pull|zug|rücken/i.test(w.name) ? 'pull' : /bein|leg/i.test(w.name) ? 'legs' : null;
+  let type = w.kind === 'run' ? 'legs' : /push/i.test(w.name) ? 'push' : /pull|zug|rücken/i.test(w.name) ? 'pull' : /bein|leg/i.test(w.name) ? 'legs' : null;
   if (!type) {
     const score = { push: 0, pull: 0, legs: 0 };
     for (const e of w.ex || []) for (const m of exById(e.ex).primary || []) {

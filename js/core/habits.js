@@ -3,7 +3,8 @@
 import { all, get, setting, setSetting } from '../db.js';
 import { targets, lifestyle, profile } from './settings.js';
 import { stepsOf } from './activity.js';
-import { workouts, activeWorkout, nextPlanDay } from './training.js';
+import { workouts, activeWorkout, planNext, planRest } from './training.js';
+import { isRun } from './programs.js';
 import { offPeriods, offAt } from './offtime.js';
 import { todayStr, addDays, daysBetween, weekStart, fmt, fmtMax } from '../util.js';
 
@@ -104,11 +105,12 @@ export function habitIndex({ today = todayStr(), periods = offPeriods() } = {}) 
     // Es gibt keinen festen Wochenplan: Wer 4 Tage pro Woche trainieren will, hat 3 Ruhetage frei. Erst weitere Tage ohne Training fehlen.
     training(d, isToday, g) {
       const ws = byDate.get(d.id);
-      if (ws) return { st: 'ok', detail: `${ws.map((w) => w.name).join(', ')} trainiert`, workouts: ws };
+      if (ws) return { st: 'ok', detail: `${ws.map((w) => w.name).join(', ')} ${ws.some(isRun) ? 'erledigt' : 'trainiert'}`, workouts: ws };
       const n = restNo(d.id);
       if (isToday) {
-        const act = activeWorkout(), next = nextPlanDay();
+        const act = activeWorkout(), next = planNext(today)?.day;
         if (act) return { st: 'open', detail: `${act.name} läuft gerade` };
+        if (planRest(today)) return { st: 'open', detail: n <= g.rest ? 'Laut Plan frei, zählt heute als Ruhetag' : 'Laut Plan frei' };
         const name = next ? `${next.name} steht an` : 'Noch kein Training';
         return { st: 'open', detail: n <= g.rest ? `${name}, sonst zählt heute als Ruhetag` : name };
       }
