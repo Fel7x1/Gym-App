@@ -20,10 +20,15 @@ js/db.js              Lokale Datenbank, Backup/Import
 js/core/              Logik: Einstellungen, Ernährung, Training, Auswertungen
 js/data/              Lebensmittel-Grunddaten, Übungen, Wissenskarten, Routinen (Meditation & Dehnen)
 js/views/             Bildschirme (heute, ernaehrung, training, fortschritt, gewohnheiten, mein-tag, mehr …)
+                      Trainingspläne: programs (Planseite), planedit (Bearbeiten), planfile (Plan aus Datei), Läufe: runs
                       Ab 2.0.0 ohne Tab-Leiste: alles über die Karten auf „Heute“
 vendor/zxing.min.js   Barcode-Erkennung (Apache-2.0)
 sw.js                 Offline-Cache
 ```
+
+## Trainingsplan aus Datei
+Training → Pläne → „Plan aus Datei öffnen“ liest eine JSON-Datei mit einem fertigen Plan (Aufbau siehe `js/views/planfile.js`).
+Private Pläne gehören nicht in dieses öffentliche Repository, sondern nur in die Datei auf dem Gerät.
 
 ## Änderungen veröffentlichen
 Nach jeder Änderung in `sw.js` die `VERSION` erhöhen (und neue Dateien in `ASSETS` eintragen),

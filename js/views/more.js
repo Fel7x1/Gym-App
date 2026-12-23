@@ -5,7 +5,11 @@ import { fmt, fmtMax, num, todayStr, addDays, lastNDates, WD, WD_LONG, fmtDate, 
 import { reminderList } from './reminders.js';
 import { profile, saveProfile, targets, saveTargets, meals, saveMeals, mealTarget, bmr, pal, suggestTargets, GOALS, ACTIVITY, MEAL_COLORS, latestWeight, lifestyle, fiberTarget } from '../core/settings.js';
 import { dayTotals, totals, mealEntries, MICROS, microNeed, weekStats, FREQ } from '../core/nutrition.js';
-import { workouts, exById, isWork, weeklyVolume, deloadActive, deloadSignals, exHistory, setText } from '../core/training.js';
+import { workouts, exById, isWork, weeklyVolume, deloadActive, deloadSignals, exHistory, setText, rirText } from '../core/training.js';
+import { activeProgram, planState, programName, progOf, isRun } from '../core/programs.js';
+import { runText, runFitness, paceText } from '../core/runs.js';
+import { weekTitle } from './programs.js';
+import { isPlanFile, openImport } from './planfile.js';
 import { stepsOf, socialMin } from '../core/activity.js';
 import { habitIndex } from '../core/habits.js';
 import { offAt } from '../core/offtime.js';
@@ -49,7 +53,7 @@ export function moreView() {
         li({ icon: 'blood', color: '#FF375F', title: 'Blutwerte', onclick: () => go('mehr/blut') }),
       ], 'Körper'),
       sec([
-        li({ icon: 'dumbbell', color: '#30D158', title: 'Trainingstage', onclick: () => go('training/plaene') }),
+        li({ icon: 'dumbbell', color: '#30D158', title: 'Trainingspläne', onclick: () => go('training/plaene') }),
         li({ icon: 'book', color: '#30D158', title: 'Übungen', onclick: () => go('training/uebungen') }),
         li({ icon: 'cart', color: '#FF9F0A', title: 'Einkauf & Meal Prep', onclick: () => go('mehr/einkauf') }),
       ], 'Training & Essen'),
@@ -297,6 +301,7 @@ async function doImport(file) {
   if (!file) return;
   try {
     const json = JSON.parse(await file.text());
+    if (isPlanFile(json)) return void openImport(json);
     if (json.app !== 'gym-app') throw new Error('Das ist keine Gym-Backup-Datei');
     const n = Object.values(json.data || {}).reduce((s, a) => s + (a?.length || 0), 0);
     const s = sheet('Backup einspielen', () => h('div', null,
@@ -381,17 +386,27 @@ export function buildAnalysis(range = weekRange(-1)) {
   L.push('');
   L.push('## Training');
   const wos = workouts().filter((w) => dates.includes(w.date));
-  L.push(`${wos.length} Einheiten, ${s.sets} harte Sätze${deloadActive() ? ', Deload aktiv' : ''}`);
+  const ap = activeProgram(), ps = planState(ap, end);
+  L.push(`Aktiver Trainingsplan: ${ap.name}${ps ? ` (${weekTitle(ps)}${ps.stage ? `, Stufe ${ps.stage.name}` : ''}${ps.pause ? ', pausiert' : ''})` : ''}`);
+  L.push(`${wos.length} Einheiten${s.runs ? ` (davon ${s.runs} ${s.runs === 1 ? 'Lauf' : 'Läufe'})` : ''}, ${s.sets} harte Sätze${deloadActive() ? ', Deload aktiv' : ''}`);
   for (const w of wos) {
-    L.push(`### ${w.date} ${w.name}${w.deload ? ' (Deload)' : ''}${w.end ? ' · ' + Math.round((w.end - w.start) / 60000) + ' Min.' : ''}`);
+    const about = [progOf(w) !== ap.id ? `Plan ${programName(progOf(w))}` : null, w.wk ? `Woche ${w.wk.n}, ${w.wk.stage}` : w.deload ? 'Deload' : null].filter(Boolean).join(', ');
+    if (isRun(w)) {
+      const r = w.run;
+      L.push(`### ${w.date} ${w.name} (Lauf, ${r.type}): ${[runText(w), r.hr ? `Ø Puls ${r.hr}` : null, r.hrMax ? `max. Puls ${r.hrMax}` : null, r.effort ? `Anstrengung ${r.effort}/10` : null, w.note].filter(Boolean).join(' · ')}`);
+      continue;
+    }
+    L.push(`### ${w.date} ${w.name}${about ? ` (${about})` : ''}${w.end ? ' · ' + Math.round((w.end - w.start) / 60000) + ' Min.' : ''}`);
     for (const e of w.ex) {
       const sets = e.sets.filter((x) => !x.wu);
-      L.push(`- ${exById(e.ex).name}${sets.some((x) => x.L) ? ' (einseitig L/R)' : ''} [Ziel ${e.target?.sets}×${e.target?.rmin}-${e.target?.rmax} @RIR ${e.target?.rir}]: ` + sets.map((x) => `${setText(x, { short: true })}${x.rir != null ? '@' + fmtMax(x.rir, 1) : ''}${x.pr ? ' PR' : ''}`).join(', '));
+      L.push(`- ${exById(e.ex).name}${sets.some((x) => x.L) ? ' (einseitig L/R)' : ''} [Ziel ${e.target?.sets}×${e.target?.rmin}-${e.target?.rmax} @RIR ${rirText(e.target) || '–'}]: ` + sets.map((x) => `${setText(x, { short: true })}${x.rir != null ? '@' + fmtMax(x.rir, 1) : ''}${x.pr ? ' PR' : ''}`).join(', '));
     }
     if (w.check) L.push(`  Check: Energie ${w.check.energy}, Gelenke ${w.check.joints}, Muskelkater ${w.check.soreness}, Motivation ${w.check.motivation}${w.note ? ' · ' + w.note : ''}`);
   }
   const vol = weeklyVolume(end, false);
   L.push('Volumen diese Woche (Sätze, indirekt ½): ' + Object.entries(vol).map(([m, v]) => `${MUSCLES[m]} ${fmtMax(v, 1)}`).join(', '));
+  const fit = runFitness();
+  if (fit?.from != null) L.push(`Laufen: Tempo umgerechnet auf Puls ${fit.hr}: am Anfang ${paceText(fit.from)} /km, zuletzt ${paceText(fit.to)} /km`);
   const sig = deloadSignals();
   if (sig.length) L.push('Ermüdungssignale: ' + sig.join('; '));
   L.push('');

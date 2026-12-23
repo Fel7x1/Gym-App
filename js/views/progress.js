@@ -8,6 +8,9 @@ import { workouts, exHistory, exById, weekStreak, exRecords, setText } from '../
 import { weightTrend, avg7, periodStats, tips, logStreak, weekRange, weightWeekCompare, weightWeeks } from '../core/insights.js';
 import { stepsOf, socialMin } from '../core/activity.js';
 import { reviewTable, reviewNav } from './review.js';
+import { programChips } from './programs.js';
+import { runCard } from './runs.js';
+import { activeProgramId } from '../core/programs.js';
 import { exerciseChart, EX_METRICS, exerciseDetail } from './training.js';
 import { fmtRange, WD, isoWeek, weekDates } from '../util.js';
 import { photoHighlight } from './photos.js';
@@ -19,7 +22,7 @@ import { openHabits } from './habits.js';
 import { habitIndex } from '../core/habits.js';
 import { render, go, errorBox } from '../router.js';
 
-const st = { metric: 'weight', ex: null, range: 90, week: 0, exMetric: 'top', wr: 8, allRec: false };
+const st = { metric: 'weight', ex: null, range: 90, week: 0, exMetric: 'top', wr: 8, allRec: false, prog: null };
 const refresh = () => render();
 
 export function progressView() {
@@ -33,6 +36,7 @@ export function progressView() {
       h('div', { class: 'h2' }, 'Highlights'),
       safe(weightSentence),
       safe(trainingWeek),
+      safe(runCard),
       safe(recordsCard),
       safe(photoHighlight),
       safe(tipsCard),
@@ -86,18 +90,25 @@ function trainingWeek() {
         h('div', null, h('div', { class: 'r', style: { fontSize: '22px', fontWeight: 700 } }, v), h('div', { class: 'xs muted' }, l), d ? h('div', { class: 'xs dim' }, `${d} zur Vorwoche`) : null))));
 }
 
+/** Rekorde und Verläufe gelten je Trainingsplan (2.3.0), Standard ist der aktive */
+const prog = () => st.prog || activeProgramId();
+const pickProg = () => programChips(prog(), (id) => { st.prog = id; st.ex = null; refresh(); });
+
 /** Rekorde: schwerster echter Satz je Übung */
 function recordsCard() {
   const ids = [...new Set(workouts().flatMap((w) => w.ex.map((e) => e.ex)))];
-  const recs = ids.map((id) => ({ id, top: exRecords(id).top })).filter((r) => r.top).sort((a, b) => (a.top.date < b.top.date ? 1 : -1));
-  if (!recs.length) return null;
+  const recs = ids.map((id) => ({ id, top: exRecords(id, null, prog()).top })).filter((r) => r.top).sort((a, b) => (a.top.date < b.top.date ? 1 : -1));
+  const pick = pickProg();
+  if (!recs.length && !pick) return null;
   const shown = st.allRec ? recs : recs.slice(0, 4);
   return h('div', { class: 'hc' },
     h('div', { class: 'hc-h', style: { color: 'var(--orange)' } }, icon('trophy'), h('span', { class: 'tt' }, 'Rekorde'), h('span', { class: 'meta' }, 'schwerster Satz')),
-    h('div', { style: { marginTop: '6px' } }, shown.map((r) => h('button', { class: 'kv', style: { width: '100%', textAlign: 'left', alignItems: 'center' }, onclick: () => exerciseDetail(r.id) },
+    pick ? h('div', { style: { marginTop: '10px' } }, pick) : null,
+    recs.length ? null : h('div', { class: 'small muted' }, 'In diesem Plan gibt es noch keine Sätze.'),
+    h('div', { style: { marginTop: '6px' } }, shown.map((r) => h('button', { class: 'kv', style: { width: '100%', textAlign: 'left', alignItems: 'center' }, onclick: () => exerciseDetail(r.id, prog()) },
       h('span', { style: { minWidth: 0, flex: 1 } }, h('span', { class: 'ellipsis', style: { display: 'block' } }, exById(r.id).name), h('span', { class: 'xs muted' }, relDay(r.top.date))),
       h('span', { class: 'v', style: { whiteSpace: 'nowrap', marginLeft: '10px' } }, setText(r.top.set || r.top))))),
-    h('div', { class: 'xs dim mt-s' }, 'Dein schwerster echter Satz je Übung, keine Schätzung.'),
+    recs.length ? h('div', { class: 'xs dim mt-s' }, 'Dein schwerster echter Satz je Übung, keine Schätzung.') : null,
     recs.length > 4 ? h('button', { class: 'plain-btn', style: { fontSize: '15px' }, onclick: () => { st.allRec = !st.allRec; refresh(); } }, st.allRec ? 'Weniger' : `Alle ${recs.length} anzeigen`) : null);
 }
 
@@ -206,13 +217,14 @@ function metricCard() {
 }
 
 function strengthCard() {
-  const ids = [...new Set(workouts().flatMap((w) => w.ex.map((e) => e.ex)))];
-  if (!ids.length) return h('div', { class: 'card' }, h('h3', { class: 'h3 mb' }, 'Kraft'), empty('dumbbell', 'Nach den ersten Trainings siehst du hier Verläufe und Rekorde.'));
-  const hist = Object.fromEntries(ids.map((id) => [id, exHistory(id)]));
+  const ids = [...new Set(workouts().flatMap((w) => w.ex.map((e) => e.ex)))].filter((id) => exHistory(id, null, prog()).length);
+  if (!ids.length) return h('div', { class: 'card' }, h('h3', { class: 'h3 mb' }, 'Kraft'), pickProg(), empty('dumbbell', 'Nach den ersten Trainings siehst du hier Verläufe und Rekorde.'));
+  const hist = Object.fromEntries(ids.map((id) => [id, exHistory(id, null, prog())]));
   const order = [...ids].sort((a, b) => hist[b].length - hist[a].length);
   if (!st.ex || !hist[st.ex]) st.ex = order[0];
   return h('div', { class: 'card' },
-    h('div', { class: 'card-h' }, h('h3', null, 'Kraft je Übung'), h('button', { class: 'plain-btn', onclick: () => exerciseDetail(st.ex) }, 'Details')),
+    h('div', { class: 'card-h' }, h('h3', null, 'Kraft je Übung'), h('button', { class: 'plain-btn', onclick: () => exerciseDetail(st.ex, prog()) }, 'Details')),
+    pickProg(),
     h('div', { class: 'mb' }, chips(order.map((id) => ({ value: id, label: exById(id).name })), st.ex, (v) => { st.ex = v; refresh(); })),
     h('div', { class: 'mb' }, seg(Object.entries(EX_METRICS).map(([value, m]) => ({ value, label: value === 'e1rm' ? '1RM ≈' : m.label })), st.exMetric, (v) => { st.exMetric = v; refresh(); })),
     exerciseChart(hist[st.ex], st.exMetric));

@@ -14,8 +14,8 @@ export const STORES = [
   'log',        // Ernährungseinträge {id, date, meal, food, g, time}
   'days',       // Tageswerte {id: 'YYYY-MM-DD', weight, sleep, steps, water, ...}
   'exercises',  // eigene Übungen
-  'plans',      // Trainingstage {id, name, order, items:[...]}
-  'workouts',   // abgeschlossene Trainings
+  'plans',      // Trainingstage {id, name, order, items:[...], prog?: Trainingsplan, wd?, kind?: 'run', run?} (siehe core/programs.js)
+  'workouts',   // abgeschlossene Trainings und Läufe (kind: 'run', siehe core/runs.js)
   'measures',   // Körpermaße
   'blood',      // Blutwerte {id, date, key, value}
   'shopping',   // Einkaufsliste
@@ -177,6 +177,13 @@ export async function importData(json, mode = 'merge') {
     for (const row of incoming[s] || []) {
       if (s === 'settings' && row.id === 'tombstones') continue;
       const cur = cache[s].get(row.id);
+      if (s === 'settings' && row.id === 'programs' && cur) {
+        // Trainingspläne stehen in einer Liste: Die neuere gilt, Pläne, die nur in der anderen stehen, kommen dazu
+        const [a, b] = (row.u || 0) > (cur.u || 0) ? [row, cur] : [cur, row];
+        const both = { ...a, v: [...a.v, ...b.v.filter((p) => !a.v.some((x) => x.id === p.id))] };
+        cache[s].set(row.id, both); os.put(both);
+        continue;
+      }
       if (!cur || (row.u || 0) > (cur.u || 0)) { cache[s].set(row.id, row); os.put(row); }
     }
     for (const [id, row] of cache[s]) {

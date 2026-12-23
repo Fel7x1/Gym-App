@@ -7,14 +7,15 @@ import { SECTIONS, DEFAULT_PLAN, myPlan, savePlan, setTick, dayPlan, trainedDays
 import { meals, profile } from '../core/settings.js';
 import { mealEntries, kcalOf } from '../core/nutrition.js';
 import { creatineList } from '../core/habits.js';
-import { activeWorkout, nextPlanDay } from '../core/training.js';
+import { activeWorkout, planNext } from '../core/training.js';
+import { isRun } from '../core/programs.js';
 import { OFF_KINDS, offRun, offText } from '../core/offtime.js';
 import { openSteps, openWater, supplements, suppDoseText } from './lifestyle.js';
 import { openMorning } from './morning.js';
 import { openEvening } from './evening.js';
 import { openRoutine, totalSec } from './mind.js';
 import { openFoodPicker, openMealDetail } from './food.js';
-import { startWorkout, workoutSummary } from './training.js';
+import { startWorkout, workoutSummary, dayWhen } from './training.js';
 import { remPrefs } from './reminders.js';
 import { render, go } from '../router.js';
 
@@ -76,20 +77,21 @@ function trainingText(x, date) {
   const done = all('workouts').filter((w) => w.date === date);
   if (done.length) return done[done.length - 1].name;
   const act = activeWorkout();
-  return act ? 'läuft gerade' : nextPlanDay()?.name || 'noch kein Plan';
+  return act ? 'läuft gerade' : planNext(date)?.day.name || 'noch kein Plan';
 }
 /** Noch nicht trainiert: starten oder als Ruhetag eintragen, damit der Punkt nicht offen bleibt */
 function openTraining(x, date) {
   const done = all('workouts').filter((w) => w.date === date);
   if (done.length) return workoutSummary(done[done.length - 1]);
   if (activeWorkout()) return go('training');
-  const next = nextPlanDay(), days = Number(profile().days) || 0;
+  const { day: next, date: on } = planNext(date) || {}, days = Number(profile().days) || 0;
+  const when = on && on !== date ? `${dayWhen(on)} steht ${next.name} an.` : next ? `Als Nächstes steht ${next.name} an.` : null;
   const s = sheet('Training', () => {
     const leave = (fn) => () => { s.close(); fn(); };
     return h('div', null,
-      h('p', { class: 'muted', style: { margin: '0 0 16px', lineHeight: 1.45 } }, [x.rest ? 'Heute steht auf Ruhetag.' : next ? `Als Nächstes steht ${next.name} an.` : null, days ? `Diese Woche: ${trainedDays(date)} von ${days} Trainings.` : null].filter(Boolean).join(' ')),
+      h('p', { class: 'muted', style: { margin: '0 0 16px', lineHeight: 1.45 } }, [x.rest === 'plan' ? `Heute ist laut Plan frei. ${when || ''}` : x.rest ? 'Heute steht auf Ruhetag.' : when, days ? `Diese Woche: ${trainedDays(date)} von ${days} Trainings.` : null].filter(Boolean).join(' ')),
       h('div', { class: 'col' },
-        h('button', { class: 'btn block' + (x.rest ? '' : ' primary'), onclick: leave(() => (next ? startWorkout(next.id) : go('training'))) }, next ? [icon('play'), `${next.name} starten`] : 'Zum Training'),
+        h('button', { class: 'btn block' + (x.rest ? '' : ' primary'), onclick: leave(() => (next ? startWorkout(next.id) : go('training'))) }, next ? [icon(isRun(next) ? 'run' : 'play'), isRun(next) ? `${next.name} eintragen` : `${next.name} starten`] : 'Zum Training'),
         day(date).myDay?.[x.id] === 'rest'
           ? h('button', { class: 'btn block', onclick: leave(() => { setTick(date, x.id, null); render(); }) }, 'Doch kein Ruhetag')
           : x.rest ? null : h('button', { class: 'btn block', onclick: leave(() => change(() => setTick(date, x.id, 'rest'))) }, 'Heute ist Ruhetag')));

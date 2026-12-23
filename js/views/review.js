@@ -23,6 +23,7 @@ function rows() {
     { k: 'steps', label: 'Schritte', get: (s) => s.steps, f: (v) => fmt(v), fp: (v) => fmt(v), fd: (d) => fmt(d), dir: 'up', target: stepsGoal() * 1.3, eps: 150 },
     { k: 'workouts', label: 'Trainings', get: (s) => s.workouts, f: (v) => fmt(v), fp: (v) => fmt(v), fd: (d) => fmt(d), dir: 'none', always: true },
     { k: 'sets', label: 'Harte Sätze', get: (s) => s.sets, f: (v) => fmt(v), fp: (v) => fmt(v), fd: (d) => fmt(d), dir: 'none', always: true },
+    { k: 'runKm', label: 'Gelaufen', get: (s) => s.runKm || null, f: (v) => fmtMax(v, 1) + ' km', fp: (v) => fmtMax(v, 1), fd: (d) => fmtMax(d, 1) + ' km', dir: 'none' },
     { k: 'cardio', label: 'Cardio', get: (s) => s.cardio, f: (v) => fmt(v) + '×', fp: (v) => fmt(v), fd: (d) => fmt(d), dir: 'none', always: true },
     { k: 'social', label: 'Social Media', get: (s) => s.social, f: (v) => fmt(v) + ' Min.', fp: (v) => fmt(v), fd: (d) => fmt(d) + ' Min.', dir: 'down', eps: 5 },
     { k: 'lateCaf', label: 'Koffein spät', get: (s) => s.lateCaf, f: (v) => fmt(v) + ' T.', fp: (v) => fmt(v), fd: (d) => fmt(d), dir: 'down', eps: 0.5, always: true },

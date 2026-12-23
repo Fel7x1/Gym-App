@@ -8,6 +8,7 @@ import { all, get, day, updDay, setting, setSetting } from '../db.js';
 import { lifestyle, mealById, targets, stepsGoal, profile } from './settings.js';
 import { mealEntries, dayTotals } from './nutrition.js';
 import { stepsOf } from './activity.js';
+import { planRest } from './training.js';
 import { creatineList } from './habits.js';
 import { offAt } from './offtime.js';
 import { waterTotal } from '../views/lifestyle.js';
@@ -74,9 +75,11 @@ const READ = {
   protein: (d) => goal(Math.round(dayTotals(d.id).p), targets().p),
   water: (d) => goal(waterTotal(d.id), targets().water),
 };
-/** 'set' von Hand eingetragen, 'week' weil das Wochenziel schon geschafft ist, sonst null */
+/** 'set' von Hand eingetragen, 'plan' laut Trainingsplan frei, 'week' weil das Wochenziel schon geschafft ist, sonst null */
 function restDay(d, id) {
   if (d.myDay?.[id] === 'rest') return 'set';
+  const free = planRest(d.id); // Pläne mit festen Wochentagen (2.3.0)
+  if (free != null) return free ? 'plan' : null;
   const need = Number(profile().days) || 0;
   return need && trainedDays(d.id) >= need ? 'week' : null;
 }

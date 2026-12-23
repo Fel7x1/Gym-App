@@ -4,15 +4,18 @@ import { h, icon, haptic } from '../ui.js';
 import { day, all } from '../db.js';
 import { fmt, fmtMax, todayStr, fmtDate } from '../util.js';
 import { meals, targets, mealTarget, stepsGoal, fiberTarget, profile } from '../core/settings.js';
-import { dayTotals, mealEntries, totals, dayChecks, drinkEntries, DRINK_MEAL } from '../core/nutrition.js';
-import { nextPlanDay, activeWorkout, deloadActive, planMinutes, isWork } from '../core/training.js';
+import { dayTotals, mealEntries, totals, drinkEntries, DRINK_MEAL } from '../core/nutrition.js';
+import { workouts, planNext, activeWorkout, deloadActive, isWork } from '../core/training.js';
+import { planState, isRun } from '../core/programs.js';
+import { runText } from '../core/runs.js';
 import { weightWeekCompare, weightWeeks } from '../core/insights.js';
 import { stepsOf } from '../core/activity.js';
 import { donut, badge, cardHead } from './common.js';
 import { openMealDetail } from './food.js';
-import { openSleep, openSteps, openWater, suppCard, caffeineSummary, openCaffeine, openDayCheck, waterTotal } from './lifestyle.js';
+import { openSleep, openSteps, openWater, suppCard, caffeineSummary, openCaffeine, waterTotal } from './lifestyle.js';
 import { greeting, verseCard, prefs as morningPrefs } from './morning.js';
-import { startWorkout, deloadCard } from './training.js';
+import { startWorkout, deloadCard, dayWhen } from './training.js';
+import { gateCard, planPauseStatus, dayText, weekTitle } from './programs.js';
 import { reminderRow } from './reminders.js';
 import { eveningCard } from './evening.js';
 import { mindSuggestCard } from './mind.js';
@@ -33,6 +36,7 @@ export function todayView() {
     safeCard('Erinnerungen', () => reminderRow(date)),
     safeCard('Ernährung', () => nutritionCard(date)),
     safeCard('Training', () => trainingCard()),
+    safeCard('Freigabe', () => gateCard({ home: true })),
     safeCard('Fortschritt', () => progressCard()),
     safeCard('Kacheln', () => tilesRow(date)),
     safeCard('Gewohnheiten', () => habitCard()),
@@ -42,7 +46,6 @@ export function todayView() {
     safeCard('Koffein', () => caffeineCard(date)),
     safeCard('Supplements', () => suppCard()),
     safeCard('Vers des Tages', () => (morningPrefs().verse ? verseCard(date) : null)),
-    safeCard('Tages-Check', () => checksCard(date)),
     safeCard('Tipp', () => tipCard()));
 }
 function safeCard(name, fn) {
@@ -129,37 +132,38 @@ function nutritionCard(date) {
 /* ---------- Training ---------- */
 function trainingCard() {
   const act = activeWorkout();
-  const pill = (label, onclick, cls = 'primary') => h('button', { class: 'btn tc-btn ' + cls, style: { minHeight: '44px', fontSize: '16px' }, onclick: (e) => { e.stopPropagation(); haptic(); onclick(); } }, icon('play'), label);
+  const pill = (label, onclick, ic = 'play') => h('button', { class: 'btn tc-btn primary', style: { minHeight: '44px', fontSize: '16px' }, onclick: (e) => { e.stopPropagation(); haptic(); onclick(); } }, icon(ic), label);
+  const start = (d) => (isRun(d) ? pill('Eintragen', () => startWorkout(d.id), 'run') : pill('Starten', () => startWorkout(d.id)));
+  const card = (meta, ...kids) => tapCard('', () => go('training'), cardHead('dumbbell', 'Training', 'var(--accent)', meta, false), ...kids);
+  const row = (...kids) => h('div', { class: 'row', style: { marginTop: '10px', gap: '12px' } }, ...kids);
   if (act) {
     const total = act.ex.reduce((s, e) => s + e.sets.length, 0), done = act.ex.reduce((s, e) => s + e.sets.filter((x) => x.done).length, 0);
-    return tapCard('', () => go('training'),
-      cardHead('dumbbell', 'Training', 'var(--accent)', 'Läuft', false),
-      h('div', { class: 'row', style: { marginTop: '10px', gap: '12px' } },
-        h('div', { class: 'grow' }, h('div', { class: 'hc-name' }, act.name), h('div', { class: 'small muted' }, `${done} von ${total} Sätzen · ${Math.round((Date.now() - act.start) / 60000)} Min.`)),
-        pill('Weiter', () => go('training'))));
+    return card('Läuft', row(
+      h('div', { class: 'grow' }, h('div', { class: 'hc-name' }, act.name), h('div', { class: 'small muted' }, `${done} von ${total} Sätzen · ${Math.round((Date.now() - act.start) / 60000)} Min.`)),
+      pill('Weiter', () => go('training'))));
   }
-  const today = todayStr();
-  const doneToday = all('workouts').filter((w) => w.date === today);
+  const today = todayStr(), nx = planNext(today), paused = offStatus(today) || planPauseStatus();
+  const doneToday = workouts().filter((w) => w.date === today);
   if (doneToday.length) {
-    const w = doneToday[doneToday.length - 1];
-    const sets = w.ex.reduce((s, e) => s + e.sets.filter(isWork).length, 0);
-    return tapCard('', () => go('training'),
-      cardHead('dumbbell', 'Training', 'var(--accent)', 'Erledigt'),
-      h('div', { class: 'row', style: { marginTop: '10px', gap: '12px' } },
-        h('span', { class: 'ico-badge', style: { color: '#000', background: 'var(--accent)', borderRadius: '50%' } }, icon('check')),
-        h('div', { class: 'grow' }, h('div', { class: 'hc-name' }, w.name), h('div', { class: 'small muted' }, `${sets} Sätze${w.end ? ' · ' + Math.round((w.end - w.start) / 60000) + ' Min.' : ''} · jetzt Eiweiß und Schlaf`))));
+    const w = doneToday.at(-1), sets = w.ex.reduce((s, e) => s + e.sets.filter(isWork).length, 0);
+    const more = !paused && nx?.date === today ? nx.day : null; // zweite Einheit am selben Tag, z. B. ein Lauf nach dem Krafttraining
+    return card(more ? `${doneToday.length} erledigt` : 'Erledigt',
+      row(h('span', { class: 'ico-badge', style: { color: '#000', background: 'var(--accent)', borderRadius: '50%' } }, icon('check')),
+        h('div', { class: 'grow' }, h('div', { class: 'hc-name' }, w.name), h('div', { class: 'small muted' }, isRun(w) ? runText(w) : `${sets} Sätze${w.end ? ' · ' + Math.round((w.end - w.start) / 60000) + ' Min.' : ''}${more ? '' : ' · jetzt Eiweiß und Schlaf'}`))),
+      more ? h('div', { class: 'row tc-more' }, h('div', { class: 'grow' }, h('div', { class: 'bold' }, `Noch offen: ${more.name}`), h('div', { class: 'small muted' }, dayText(more))), start(more)) : null);
   }
-  const paused = offStatus(today); // krank oder Pause eingetragen: nichts drängt, „Wieder fit“ beendet es
-  if (paused) return tapCard('', () => go('training'), cardHead('dumbbell', 'Training', 'var(--accent)', 'Pausiert'), paused);
-  const next = nextPlanDay();
-  const mins = planMinutes(next);
-  return tapCard('', () => go('training'),
-    cardHead('dumbbell', 'Training', 'var(--accent)', next ? 'Als Nächstes' : null, !next),
-    h('div', { class: 'row', style: { marginTop: '10px', gap: '12px' } },
-      h('div', { class: 'grow' },
-        h('div', { class: 'hc-name' }, next ? next.name : 'Noch kein Plan'),
-        h('div', { class: 'small muted' }, next ? `${next.items.length} Übungen${mins ? ` · ca. ${mins} Min.` : ''}${deloadActive() ? ' · Deload' : ''}` : 'Lege deine Trainingstage an')),
-      next ? pill('Starten', () => startWorkout(next.id)) : h('button', { class: 'btn tc-btn', onclick: (e) => { e.stopPropagation(); go('training/plaene'); } }, 'Plan anlegen')));
+  if (paused) return card('Pausiert', paused); // nichts drängt, der Knopf beendet die Pause
+  const ps = planState(), week = ps?.week ? h('div', { class: 'small muted' }, [weekTitle(ps), ps.stage.name].join(' · ')) : null;
+  if (!nx) {
+    return card(null, row(h('div', { class: 'grow' }, h('div', { class: 'hc-name' }, 'Noch kein Plan'), h('div', { class: 'small muted' }, 'Lege deine Trainingstage an')),
+      h('button', { class: 'btn tc-btn', onclick: (e) => { e.stopPropagation(); go('training/plaene'); } }, 'Plan anlegen')));
+  }
+  const { day: next, date } = nx, free = date && date !== today;
+  return card(free ? 'Heute frei' : date ? 'Heute' : 'Als Nächstes', row(
+    h('div', { class: 'grow' },
+      h('div', { class: 'hc-name' }, next.name),
+      h('div', { class: 'small muted' }, [free ? dayWhen(date) : null, dayText(next), deloadActive() && !isRun(next) ? 'Deload' : null].filter(Boolean).join(' · ')), week),
+    free ? h('span', { class: 'chev' }, icon('chev')) : start(next)));
 }
 
 /* ---------- Fortschritt (Gewicht Ø Woche + 8 Mini-Balken) ---------- */
@@ -207,21 +211,6 @@ function caffeineCard(date) {
       h('div', { class: 'grow' }, h('div', { class: 'bold' }, `Koffein: ${fmt(c.now)} mg im Körper`),
         h('div', { class: 'small muted' }, `Heute ${fmt(c.total)} mg · beim Schlafen ≈ ${fmt(c.atBed)} mg · Cutoff ${c.cutoff}`)),
       c.atBed > 50 ? badge('Schlaf', 'y') : h('span', { class: 'chev' }, icon('chev'))));
-}
-
-function checksCard(date) {
-  const ch = dayChecks(date);
-  const d = day(date);
-  const item = (ok, label, onclick) => h('button', { class: 'row', style: { padding: '8px 0', width: '100%' }, onclick },
-    h('span', { class: 'dot ' + (ok ? 'g' : 'n') }), h('span', { class: 'grow small', style: { textAlign: 'left' } }, label), ok ? icon('check', 'acc') : h('span', { class: 'chev' }, icon('chev')));
-  const cardio = d.cardio ? `${d.cardio.type || 'Cardio'}: ${d.cardio.min} Min.${d.cardio.steps ? ` · ≈ ${fmt(d.cardio.steps)} Schritte` : ''}` : 'Cardio / Laufband (optional)';
-  return h('div', { class: 'card' },
-    h('div', { class: 'card-h', style: d.mood ? { marginBottom: '2px' } : null }, h('h3', null, 'Tages-Check'), h('button', { class: 'plain-btn', onclick: () => openDayCheck(date) }, d.mood ? 'Ändern' : 'Befinden')),
-    d.mood ? h('div', { class: 'small muted', style: { marginBottom: '6px' } }, `Energie ${d.mood.energy} · Stimmung ${d.mood.mood} · Stress ${d.mood.stress}`) : null,
-    item(ch.polyphenol, 'Polyphenole (Beeren, Gemüse, Olivenöl, Kakao …)', () => go('ernaehrung')),
-    item(ch.probiotic, 'Probiotisch / fermentiert (Kefir, Joghurt, Sauerkraut)', () => go('ernaehrung')),
-    item(!!d.light, 'Morgenlicht', () => go('mehr/schlaf')),
-    item(!!d.cardio, cardio, () => import('./lifestyle.js').then((m) => m.openCardio(date))));
 }
 
 function tipCard() {
